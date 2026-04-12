@@ -8,6 +8,7 @@ namespace Birds.src.events;
 
 public interface IModuleContainer
 {
+  public string Id { get; set; }
   void AddModule<T>(T module) where T : ModuleBase;
   T GetModule<T>() where T : ModuleBase;
   IEnumerable<TBase> GetAllModulesOfType<TBase>() where TBase : ModuleBase;

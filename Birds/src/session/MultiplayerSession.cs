@@ -7,6 +7,7 @@ using Birds.src.containers.entity;
 using Birds.src.events;
 using Birds.src.factories;
 using Birds.src.api.network;
+using Birds.src.network.sync;
 using Birds.src.player;
 using Birds.src.session.world;
 using Birds.src.utility;
@@ -20,22 +21,30 @@ using System.Threading.Tasks;
 
 namespace Birds.src.session;
 
-public class MultiplayerSession(
-    ClientSession session,
-    Input input,
-    Game1 game,
-    GraphicsDevice graphicsDevice,
-    IClientNetworkTransport networkTransport,
-    bool isHost = false) : GameSession(session, input)
+public class MultiplayerSession : GameSession
 {
-  private readonly Game1 _game = game;
-  private readonly GraphicsDevice _graphicsDevice = graphicsDevice;
-  private readonly IClientNetworkTransport _networkTransport = networkTransport;
-  private readonly bool _isHost = isHost;
+  private readonly Game1 _game;
+  private readonly GraphicsDevice _graphicsDevice;
+  private readonly IClientNetworkTransport _networkTransport;
+  private readonly bool _isHost;
 
   private WorldRenderer _worldRenderer;
   private bool _isInitialized = false;
   private bool _worldSnapshotReceived = false;
+
+  public MultiplayerSession(
+      ClientSession session,
+      Input input,
+      Game1 game,
+      GraphicsDevice graphicsDevice,
+      IClientNetworkTransport networkTransport,
+      bool isHost = false) : base(session, input)
+  {
+    _game = game;
+    _graphicsDevice = graphicsDevice;
+    _networkTransport = networkTransport;
+    _isHost = isHost;
+  }
 
   public override async Task Initialize()
   {
@@ -122,6 +131,7 @@ public class MultiplayerSession(
       player.SetController(controller);
       AddPlayer(player);
     }
+
     switch (msg.ControllerType)
     {
       case ID_CONTROLLER.BACKGROUND_SUN:
@@ -143,28 +153,27 @@ public class MultiplayerSession(
   private void OnGameStateReceived(GameStateMessage gameState)
   {
     if (!_isInitialized) return;
-    ApplyGameStateUpdates(gameState);
+    ApplyGameStateToOtherEntities(gameState);
   }
 
-  private void ApplyGameStateUpdates(GameStateMessage gameState)
+  private void ApplyGameStateToOtherEntities(GameStateMessage gameState)
   {
-    foreach (var update in gameState.EntityUpdatesPerPlayer.Values)
+    foreach (var update in gameState.ContainerUpdates.Values)
     {
-      var entity = world.Controllers
-          .FlattenControllerHierarchy()
-          .OfType<WorldEntity>()
-          .FirstOrDefault(e => e.Id == update.EntityId);
+      var container = ContainerFinder.FindById(world, update.Id);
+      if (container == null) continue;
 
-      if (entity == null) continue;
+      bool isLocalPlayer = ContainerFinder.IsInPlayerHierarchy(container, LocalPlayer);
 
-      if (update.Position.HasValue)
-        entity.Position.Value = update.Position.Value;
-
-      if (update.Velocity.HasValue)
-        entity.Velocity.Value = update.Velocity.Value;
-
-      if (update.Rotation.HasValue)
-        entity.Rotation.Value = update.Rotation.Value;
+      if (!false)
+      {
+        if (update.Position.HasValue)
+          container.Position.Value = update.Position.Value;
+        if (update.Velocity.HasValue)
+          container.Velocity.Value = update.Velocity.Value;
+        if (update.Rotation.HasValue)
+          container.Rotation.Value = update.Rotation.Value;
+      }
     }
   }
 

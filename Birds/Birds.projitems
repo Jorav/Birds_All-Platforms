@@ -51,7 +51,13 @@
     <Compile Include="$(MSBuildThisFileDirectory)src\network\NetDataWriterExtensions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src\network\NetPacketReaderExtensions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src\network\PacketType.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\network\prediction\InputBuffer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\network\prediction\Reconciler.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\network\prediction\StateSnapshot.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\network\prediction\TickManager.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src\network\RuntimeContext.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\network\sync\ContainerFinder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\network\sync\HierarchySync.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src\utility\factories\NetworkMessageFactory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src\utility\SizeReader.cs" />
     <Compile Include="..\Birds\src\player\IInputState.cs" />

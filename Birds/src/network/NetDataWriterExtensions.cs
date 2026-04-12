@@ -1,6 +1,8 @@
 ﻿using Birds.src.api.contracts;
+using Birds.src.containers.composite.blueprints.parts;
 using LiteNetLib.Utils;
 using Microsoft.Xna.Framework;
+using System.Collections.Generic;
 
 namespace Birds.src.network;
 
@@ -31,11 +33,12 @@ public static class NetDataWriterExtensions
   {
     writer.Put(state.Tick);
     writer.Put(state.PlayerId);
-    writer.Put(state.EntityUpdatesPerPlayer.Count);
+    writer.Put(state.LastProcessedInputTick);
+    writer.Put(state.ContainerUpdates.Count);
 
-    foreach (var update in state.EntityUpdatesPerPlayer.Values)
+    foreach (var update in state.ContainerUpdates.Values)
     {
-      writer.Put(update.EntityId);
+      writer.Put(update.Id);
 
       writer.Put(update.Position.HasValue);
       if (update.Position.HasValue)
@@ -92,11 +95,12 @@ public static class NetDataWriterExtensions
   public static void PutControllerSpawnMessage(this NetDataWriter writer, ControllerSpawnMessage message)
   {
     writer.Put(message.Id);
+    writer.Put((int)message.ControllerType);
+    writer.PutVector2(message.Position);
+
     writer.Put(message.OwnerId != null);
     if (message.OwnerId != null)
       writer.Put(message.OwnerId);
-    writer.Put((int)message.ControllerType);
-    writer.PutVector2(message.Position);
 
     writer.Put(message.DirectEntities.Count);
     foreach (var e in message.DirectEntities)
@@ -112,7 +116,9 @@ public static class NetDataWriterExtensions
     writer.PutControllerSpawnMessage(snapshot.OwnController);
 
     writer.Put(snapshot.Controllers.Count);
-    foreach (var c in snapshot.Controllers)
-      writer.PutControllerSpawnMessage(c);
+    foreach (var controller in snapshot.Controllers)
+    {
+      writer.PutControllerSpawnMessage(controller);
+    }
   }
 }

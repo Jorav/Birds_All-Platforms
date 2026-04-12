@@ -61,32 +61,20 @@ public static class ModuleContainerExtensions
     return container.GetModule<LinkModule>()?.Manager?.container;
   }
 
-  public static List<ModuleContainer> FlattenHierarchy(this ModuleContainer container)
+  public static IEnumerable<IModuleContainer> FlattenHierarchy(this ModuleContainer container)
   {
-    var result = new List<ModuleContainer> { container };
+    yield return container;
 
-    foreach (var child in container.Entities.OfType<ModuleContainer>())
+    foreach (var entity in container.Entities)
     {
-      result.AddRange(child.FlattenHierarchy());
-    }
-
-    return result;
-  }
-
-  public static List<ModuleContainer> FlattenControllerHierarchy(this IEnumerable<ModuleContainer> controllers)
-  {
-    var result = new List<ModuleContainer>();
-
-    foreach (var controller in controllers)
-    {
-      result.Add(controller);
-      foreach (var child in controller.Entities.OfType<ModuleContainer>())
+      if (entity is ModuleContainer childContainer)
       {
-        result.AddRange(child.FlattenHierarchy());
+        foreach (var descendant in childContainer.FlattenHierarchy())
+        {
+          yield return descendant;
+        }
       }
     }
-
-    return result;
   }
 
   public static string GetEntityId(this ModuleContainer entity)

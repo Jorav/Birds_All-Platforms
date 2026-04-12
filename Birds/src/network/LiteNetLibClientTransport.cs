@@ -116,7 +116,7 @@ public class LiteNetLibClientTransport(
   private void HandleGameState(NetPacketReader reader)
   {
     var gameState = reader.GetGameStateMessage();
-    Debug.WriteLine($"[Client] GameState received (tick: {gameState.Tick}, updates: {gameState.EntityUpdatesPerPlayer.Count})");
+    Debug.WriteLine($"[Client] GameState received (tick: {gameState.Tick}, updates: {gameState.ContainerUpdates.Count})");
     StateReceived?.Invoke(gameState);
   }
 

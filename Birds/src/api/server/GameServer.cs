@@ -6,6 +6,7 @@ using Birds.src.containers.controller;
 using Birds.src.containers.entity;
 using Birds.src.events;
 using Birds.src.factories;
+using Birds.src.network.sync;
 using Birds.src.player;
 using Birds.src.session.world;
 using Birds.src.utility;
@@ -24,6 +25,7 @@ public class GameServer
   private long _currentTick = 0;
   private Dictionary<string, InputMessage> _latestInputs = new();
   private Dictionary<string, Player> _players = new();
+  private Dictionary<string, long> _lastProcessedInputTicks = new();
 
   public GameServer(IServerNetworkTransport networkTransport)
   {
@@ -53,6 +55,7 @@ public class GameServer
     var playerController = _world.AddPlayer(networkInput);
     player.SetController(playerController);
     _players[playerId] = player;
+    _lastProcessedInputTicks[playerId] = 0;
 
     var snapshot = BuildWorldSnapshot(playerId, playerController);
     Debug.WriteLine($"[Server] Sending world snapshot to {playerId} ({snapshot.Controllers.Count} controllers)");
@@ -136,6 +139,7 @@ public class GameServer
     {
       _world.RemovePlayer(player.Controller);
       _players.Remove(playerId);
+      _lastProcessedInputTicks.Remove(playerId);
     }
   }
 
@@ -153,48 +157,45 @@ public class GameServer
     {
       if (_players.TryGetValue(kvp.Key, out var player) &&
           player.InputState is NetworkInputState networkInput)
+      {
         networkInput.ApplyInput(kvp.Value);
+        _lastProcessedInputTicks[kvp.Key] = kvp.Value.Tick;
+      }
     }
     _latestInputs.Clear();
   }
 
   private void SendGameStateUpdates()
   {
-    var allEntities = _world.Controllers
-        .FlattenControllerHierarchy()
-        .OfType<WorldEntity>()
-        .Where(e => e.Position.IsDirty || e.Velocity.IsDirty || e.Rotation.IsDirty)
-        .ToList();
+    var dirtyContainers = HierarchySync.GetDirtyContainers(_world);
 
     foreach (var playerId in _players.Keys)
     {
-      var message = new GameStateMessage { Tick = _currentTick, PlayerId = playerId };
-
-      foreach (var entity in allEntities)
+      var message = new GameStateMessage
       {
-        var update = new EntityStateUpdate { EntityId = entity.Id };
+        Tick = _currentTick,
+        PlayerId = playerId,
+        LastProcessedInputTick = _lastProcessedInputTicks.GetValueOrDefault(playerId, 0)
+      };
 
-        if (entity.Position.IsDirty)
-          update.Position = entity.Position.Value;
+      foreach (var container in dirtyContainers)
+      {
+        var update = new ContainerStateUpdate { Id = container.Id };
 
-        if (entity.Velocity.IsDirty)
-          update.Velocity = entity.Velocity.Value;
+        if (container.Position.IsDirty)
+          update.Position = container.Position.Value;
+        if (container.Velocity.IsDirty)
+          update.Velocity = container.Velocity.Value;
+        if (container.Rotation.IsDirty)
+          update.Rotation = container.Rotation.Value;
 
-        if (entity.Rotation.IsDirty)
-          update.Rotation = entity.Rotation.Value;
-
-        message.EntityUpdatesPerPlayer[entity.Id] = update;
+        message.ContainerUpdates[container.Id] = update;
       }
 
-      if (message.EntityUpdatesPerPlayer.Count > 0)
+      if (message.ContainerUpdates.Count > 0)
         _networkTransport.SendGameState(message, playerId);
     }
 
-    foreach (var entity in allEntities)
-    {
-      entity.Position.ClearDirty();
-      entity.Velocity.ClearDirty();
-      entity.Rotation.ClearDirty();
-    }
+    HierarchySync.ClearDirtyFlags(dirtyContainers);
   }
 }

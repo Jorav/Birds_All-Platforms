@@ -2,7 +2,9 @@
 using Birds.src.containers.composite.blueprints.parts;
 using Birds.src.utility;
 using LiteNetLib;
+using LiteNetLib.Utils;
 using Microsoft.Xna.Framework;
+using System.Collections.Generic;
 
 namespace Birds.src.network;
 
@@ -39,14 +41,15 @@ public static class NetPacketReaderExtensions
     var gameState = new GameStateMessage
     {
       Tick = reader.GetLong(),
-      PlayerId = reader.GetString()
+      PlayerId = reader.GetString(),
+      LastProcessedInputTick = reader.GetLong()
     };
 
     int count = reader.GetInt();
     for (int i = 0; i < count; i++)
     {
-      var entityId = reader.GetString();
-      var update = new EntityStateUpdate { EntityId = entityId };
+      var id = reader.GetString();
+      var update = new ContainerStateUpdate { Id = id };
 
       if (reader.GetBool())
         update.Position = reader.GetVector2();
@@ -57,7 +60,7 @@ public static class NetPacketReaderExtensions
       if (reader.GetBool())
         update.Rotation = reader.GetFloat();
 
-      gameState.EntityUpdatesPerPlayer[entityId] = update;
+      gameState.ContainerUpdates[id] = update;
     }
 
     return gameState;
@@ -121,10 +124,12 @@ public static class NetPacketReaderExtensions
     var message = new ControllerSpawnMessage
     {
       Id = reader.GetString(),
-      OwnerId = reader.GetBool() ? reader.GetString() : null,
       ControllerType = (ID_CONTROLLER)reader.GetInt(),
       Position = reader.GetVector2()
     };
+
+    if (reader.GetBool())
+      message.OwnerId = reader.GetString();
 
     int directCount = reader.GetInt();
     for (int i = 0; i < directCount; i++)
@@ -144,9 +149,11 @@ public static class NetPacketReaderExtensions
       OwnController = reader.GetControllerSpawnMessage()
     };
 
-    int count = reader.GetInt();
-    for (int i = 0; i < count; i++)
+    int controllerCount = reader.GetInt();
+    for (int i = 0; i < controllerCount; i++)
+    {
       snapshot.Controllers.Add(reader.GetControllerSpawnMessage());
+    }
 
     return snapshot;
   }

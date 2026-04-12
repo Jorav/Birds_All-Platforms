@@ -55,7 +55,7 @@ public class LiteNetLibServerTransport(int port) : IServerNetworkTransport
       Debug.WriteLine($"[Server] SendGameState failed - no peer for playerId: {playerId}");
       return;
     }
-    Debug.WriteLine($"[Server] Sending GameState to {playerId} ({state.EntityUpdatesPerPlayer.Count} updates)");
+    Debug.WriteLine($"[Server] Sending GameState to {playerId} ({state.ContainerUpdates.Count} updates)");
     var writer = new NetDataWriter();
     writer.Put((byte)MessageType.GameState);
     writer.PutGameStateMessage(state);

@@ -2,7 +2,6 @@
 using Birds.src.containers.composite.blueprints.parts;
 using LiteNetLib.Utils;
 using Microsoft.Xna.Framework;
-using System.Collections.Generic;
 
 namespace Birds.src.network;
 
@@ -17,7 +16,7 @@ public static class NetDataWriterExtensions
   public static void PutInputMessage(this NetDataWriter writer, InputMessage input)
   {
     writer.Put(input.PlayerId);
-    writer.Put(input.Tick);
+    writer.Put(input.SequenceNumber);
     writer.Put(input.IsPressed);
     writer.PutVector2(input.PositionGameCoords);
     writer.PutVector2(input.CameraPosition);
@@ -33,7 +32,7 @@ public static class NetDataWriterExtensions
   {
     writer.Put(state.Tick);
     writer.Put(state.PlayerId);
-    writer.Put(state.LastProcessedInputTick);
+    writer.Put(state.LastProcessedSequenceNumber);
     writer.Put(state.ContainerUpdates.Count);
 
     foreach (var update in state.ContainerUpdates.Values)
@@ -117,8 +116,6 @@ public static class NetDataWriterExtensions
 
     writer.Put(snapshot.Controllers.Count);
     foreach (var controller in snapshot.Controllers)
-    {
       writer.PutControllerSpawnMessage(controller);
-    }
   }
 }

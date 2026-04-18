@@ -9,6 +9,7 @@ using Birds.src.factories;
 using Birds.src.api.network;
 using Birds.src.network.sync;
 using Birds.src.player;
+using Birds.src.prediction;
 using Birds.src.session.world;
 using Birds.src.utility;
 using Microsoft.Xna.Framework;
@@ -31,6 +32,14 @@ public class MultiplayerSession : GameSession
   private WorldRenderer _worldRenderer;
   private bool _isInitialized = false;
   private bool _worldSnapshotReceived = false;
+  private long _lastReceivedServerTick = -1;
+
+  private readonly InputBuffer _inputBuffer = new();
+  private readonly Reconciler _reconciler = new();
+  private readonly TickManager _tickManager = new();
+
+  private TimeSpan _networkSendAccumulator = TimeSpan.Zero;
+  private readonly TimeSpan _networkSendRate = TimeSpan.FromSeconds(1f / 20f);
 
   public MultiplayerSession(
       ClientSession session,
@@ -59,11 +68,8 @@ public class MultiplayerSession : GameSession
       timeout++;
     }
 
-    if (LocalPlayer == null)
-      throw new Exception("Timed out waiting for local player spawn");
-
-    if (!_worldSnapshotReceived)
-      throw new Exception("Timed out waiting for world snapshot");
+    if (LocalPlayer == null) throw new Exception("Timed out waiting for local player spawn");
+    if (!_worldSnapshotReceived) throw new Exception("Timed out waiting for world snapshot");
 
     _worldRenderer = new WorldRenderer(world, LocalPlayer.Camera);
     _isInitialized = true;
@@ -87,8 +93,6 @@ public class MultiplayerSession : GameSession
 
   private void OnWorldSnapshotReceived(WorldSnapshotMessage snapshot)
   {
-    Debug.WriteLine($"[Client] World snapshot received ({snapshot.Controllers.Count} controllers)");
-
     localPlayerId = snapshot.OwnController.OwnerId;
     OnControllerSpawned(snapshot.OwnController);
 
@@ -153,11 +157,28 @@ public class MultiplayerSession : GameSession
   private void OnGameStateReceived(GameStateMessage gameState)
   {
     if (!_isInitialized) return;
+
+    if (gameState.Tick <= _lastReceivedServerTick) return;
+    _lastReceivedServerTick = gameState.Tick;
+
+    _tickManager.SynchronizeWithServer(gameState.Tick);
+    _inputBuffer.RemoveProcessedInputs(gameState.LastProcessedSequenceNumber);
+
+    if (LocalPlayer != null)
+    {
+      var unprocessedInputs = _inputBuffer.GetUnprocessedInputs();
+      var networkInput = new NetworkInputState();
+      _reconciler.ReconcileState(LocalPlayer.Controller, gameState, unprocessedInputs, networkInput);
+    }
+
     ApplyGameStateToOtherEntities(gameState);
   }
 
   private void ApplyGameStateToOtherEntities(GameStateMessage gameState)
   {
+    long ticksBehind = _tickManager.CurrentTick - gameState.Tick;
+    if (ticksBehind < 0) ticksBehind = 0;
+
     foreach (var update in gameState.ContainerUpdates.Values)
     {
       var container = ContainerFinder.FindById(world, update.Id);
@@ -165,14 +186,19 @@ public class MultiplayerSession : GameSession
 
       bool isLocalPlayer = ContainerFinder.IsInPlayerHierarchy(container, LocalPlayer);
 
-      if (!false)
+      if (!isLocalPlayer)
       {
         if (update.Position.HasValue)
-          container.Position.Value = update.Position.Value;
-        if (update.Velocity.HasValue)
-          container.Velocity.Value = update.Velocity.Value;
-        if (update.Rotation.HasValue)
-          container.Rotation.Value = update.Rotation.Value;
+        {
+          Vector2 extrapolatedPosition = update.Position.Value;
+          if (update.Velocity.HasValue)
+          {
+            extrapolatedPosition += update.Velocity.Value * ticksBehind;
+          }
+          container.Position.Value = extrapolatedPosition;
+        }
+        if (update.Velocity.HasValue) container.Velocity.Value = update.Velocity.Value;
+        if (update.Rotation.HasValue) container.Rotation.Value = update.Rotation.Value;
       }
     }
   }
@@ -181,23 +207,30 @@ public class MultiplayerSession : GameSession
   {
     if (!_isInitialized) return;
 
+    _tickManager.IncrementTick();
     _networkTransport.PollEvents();
-    world.Update(gameTime);
-    LocalPlayer?.Update(gameTime);
-    SendInputToServer(gameTime);
-  }
 
-  private void SendInputToServer(GameTime gameTime)
-  {
-    _networkTransport.SendInput(new InputMessage
+    var currentInput = new InputMessage
     {
       PlayerId = localPlayerId,
-      Tick = (long)(gameTime.TotalGameTime.TotalSeconds * 20),
+      SequenceNumber = _tickManager.NextSequenceNumber(),
       IsPressed = input.IsPressed,
       PositionGameCoords = input.PositionGameCoords,
       CameraPosition = LocalPlayer?.Camera?.Position ?? Vector2.Zero,
       CameraZoom = LocalPlayer?.Camera?.Zoom ?? 1f
-    });
+    };
+
+    _inputBuffer.AddInput(currentInput);
+
+    world.Update(gameTime);
+    LocalPlayer?.Update(gameTime);
+
+    _networkSendAccumulator += gameTime.ElapsedGameTime;
+    if (_networkSendAccumulator >= _networkSendRate)
+    {
+      _networkTransport.SendInput(currentInput);
+      _networkSendAccumulator -= _networkSendRate;
+    }
   }
 
   public override void Draw(GameTime gameTime, SpriteBatch spriteBatch)

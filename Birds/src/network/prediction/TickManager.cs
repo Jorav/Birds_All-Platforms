@@ -1,17 +1,23 @@
-﻿namespace Birds.src.network.prediction;
+﻿namespace Birds.src.prediction;
 
 public class TickManager
 {
   public long CurrentTick { get; private set; }
-  public long LastProcessedServerTick { get; set; }
+  public long CurrentSequenceNumber { get; private set; }
 
   public void IncrementTick()
   {
     CurrentTick++;
   }
 
+  public long NextSequenceNumber()
+  {
+    return ++CurrentSequenceNumber;
+  }
+
   public void SynchronizeWithServer(long serverTick)
   {
-    CurrentTick = serverTick;
+    if (serverTick > CurrentTick)
+      CurrentTick = serverTick;
   }
 }

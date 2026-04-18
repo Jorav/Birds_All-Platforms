@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Birds.src.network.prediction;
+namespace Birds.src.prediction;
 
 public class InputBuffer
 {
@@ -13,9 +13,9 @@ public class InputBuffer
     _inputs.Add(input);
   }
 
-  public void RemoveProcessedInputs(long lastProcessedTick)
+  public void RemoveProcessedInputs(long lastProcessedSequenceNumber)
   {
-    _inputs.RemoveAll(input => input.Tick <= lastProcessedTick);
+    _inputs.RemoveAll(input => input.SequenceNumber <= lastProcessedSequenceNumber);
   }
 
   public IEnumerable<InputMessage> GetUnprocessedInputs()

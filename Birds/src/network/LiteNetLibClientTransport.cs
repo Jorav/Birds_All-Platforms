@@ -33,11 +33,7 @@ public class LiteNetLibClientTransport(
       _serverPeer = peer;
       _connected = true;
     };
-    _listener.PeerDisconnectedEvent += (peer, info) =>
-    {
-      Debug.WriteLine($"[Client] Disconnected from server, reason: {info.Reason}");
-      _connected = false;
-    };
+    _listener.PeerDisconnectedEvent += (peer, info) => { _connected = false; };
     _listener.NetworkReceiveEvent += OnNetworkReceive;
 
     _netManager.Start();
@@ -51,29 +47,19 @@ public class LiteNetLibClientTransport(
       timeout++;
     }
 
-    if (!_connected)
-    {
-      Debug.WriteLine($"[Client] Failed to connect after {timeout * 100}ms");
-      throw new Exception("Failed to connect to server");
-    }
-
+    if (!_connected) throw new Exception("Failed to connect to server");
     Debug.WriteLine("[Client] Connected successfully");
   }
 
   public async Task Disconnect()
   {
-    Debug.WriteLine("[Client] Disconnecting");
     _netManager?.Stop();
     await Task.Delay(100);
   }
 
   public void SendPlayerJoin(PlayerJoinRequest joinRequest)
   {
-    if (_serverPeer == null)
-    {
-      Debug.WriteLine("[Client] SendPlayerJoin failed - no server peer");
-      return;
-    }
+    if (_serverPeer == null) return;
     Debug.WriteLine($"[Client] Sending PlayerJoinRequest (name: {joinRequest.DisplayName})");
     var writer = new NetDataWriter();
     writer.Put((byte)MessageType.PlayerJoinRequest);
@@ -94,8 +80,9 @@ public class LiteNetLibClientTransport(
 
   private void OnNetworkReceive(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod deliveryMethod)
   {
-    MessageType messageType = (MessageType)reader.GetByte();
+    var messageType = (MessageType)reader.GetByte();
     Debug.WriteLine($"[Client] Received message type: {messageType}");
+
     switch (messageType)
     {
       case MessageType.GameState:
@@ -106,9 +93,6 @@ public class LiteNetLibClientTransport(
         break;
       case MessageType.WorldSnapshot:
         HandleWorldSnapshot(reader);
-        break;
-      default:
-        Debug.WriteLine($"[Client] Unknown message type: {messageType}");
         break;
     }
   }
@@ -123,14 +107,13 @@ public class LiteNetLibClientTransport(
   private void HandleControllerSpawn(NetPacketReader reader)
   {
     var message = reader.GetControllerSpawnMessage();
-    Debug.WriteLine($"[Client] ControllerSpawn received (id: {message.Id}, ownerId: {message.OwnerId ?? "none"}, type: {message.ControllerType})");
     ControllerSpawnReceived?.Invoke(message);
   }
 
   private void HandleWorldSnapshot(NetPacketReader reader)
   {
-    var snapshot = reader.GetWorldSnapshotMessage();
-    Debug.WriteLine($"[Client] WorldSnapshot received ({snapshot.Controllers.Count} controllers)");
-    WorldSnapshotReceived?.Invoke(snapshot);
+    var message = reader.GetWorldSnapshotMessage();
+    Debug.WriteLine($"[Client] WorldSnapshot received ({message.Controllers.Count} controllers)");
+    WorldSnapshotReceived?.Invoke(message);
   }
 }

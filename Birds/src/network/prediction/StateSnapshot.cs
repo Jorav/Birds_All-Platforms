@@ -12,9 +12,7 @@ public class StateSnapshot
   public void Capture(Controller controller)
   {
     States.Clear();
-    var containers = controller.FlattenHierarchy();
-
-    foreach (var container in containers)
+    foreach (var container in controller.FlattenHierarchy())
     {
       States[container.Id] = new ContainerState
       {
@@ -27,9 +25,7 @@ public class StateSnapshot
 
   public void Restore(Controller controller)
   {
-    var containers = controller.FlattenHierarchy();
-
-    foreach (var container in containers)
+    foreach (var container in controller.FlattenHierarchy())
     {
       if (States.TryGetValue(container.Id, out var state))
       {

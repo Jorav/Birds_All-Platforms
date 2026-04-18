@@ -4,8 +4,6 @@ using Birds.src.api.transport;
 using Birds.src.containers.composite;
 using Birds.src.containers.controller;
 using Birds.src.containers.entity;
-using Birds.src.events;
-using Birds.src.factories;
 using Birds.src.network.sync;
 using Birds.src.player;
 using Birds.src.session.world;
@@ -23,9 +21,13 @@ public class GameServer
   private readonly World _world;
   private readonly IServerNetworkTransport _networkTransport;
   private long _currentTick = 0;
-  private Dictionary<string, InputMessage> _latestInputs = new();
+
+  private TimeSpan _networkSendAccumulator = TimeSpan.Zero;
+  private readonly TimeSpan _networkSendRate = TimeSpan.FromSeconds(1f / 20f);
+
+  private Dictionary<string, Queue<InputMessage>> _playerInputQueues = new();
   private Dictionary<string, Player> _players = new();
-  private Dictionary<string, long> _lastProcessedInputTicks = new();
+  private Dictionary<string, long> _lastProcessedSequenceNumbers = new();
 
   public GameServer(IServerNetworkTransport networkTransport)
   {
@@ -55,7 +57,8 @@ public class GameServer
     var playerController = _world.AddPlayer(networkInput);
     player.SetController(playerController);
     _players[playerId] = player;
-    _lastProcessedInputTicks[playerId] = 0;
+    _lastProcessedSequenceNumbers[playerId] = 0;
+    _playerInputQueues[playerId] = new Queue<InputMessage>();
 
     var snapshot = BuildWorldSnapshot(playerId, playerController);
     Debug.WriteLine($"[Server] Sending world snapshot to {playerId} ({snapshot.Controllers.Count} controllers)");
@@ -75,10 +78,7 @@ public class GameServer
     var ownSpawn = BuildSpawnMessage(playerController);
     ownSpawn.OwnerId = playerId;
 
-    var snapshot = new WorldSnapshotMessage
-    {
-      OwnController = ownSpawn
-    };
+    var snapshot = new WorldSnapshotMessage { OwnController = ownSpawn };
 
     foreach (var c in _world.Controllers.Where(c => c.Id != playerController.Id))
     {
@@ -124,7 +124,8 @@ public class GameServer
 
   private void OnInputReceived(InputMessage input)
   {
-    _latestInputs[input.PlayerId] = input;
+    if (_playerInputQueues.TryGetValue(input.PlayerId, out var queue))
+      queue.Enqueue(input);
   }
 
   private void OnPlayerConnected(string playerId)
@@ -139,7 +140,8 @@ public class GameServer
     {
       _world.RemovePlayer(player.Controller);
       _players.Remove(playerId);
-      _lastProcessedInputTicks.Remove(playerId);
+      _lastProcessedSequenceNumbers.Remove(playerId);
+      _playerInputQueues.Remove(playerId);
     }
   }
 
@@ -147,22 +149,33 @@ public class GameServer
   {
     ApplyPlayerInputs();
     _world.Update(gameTime);
-    SendGameStateUpdates();
     _currentTick++;
+
+    _networkSendAccumulator += gameTime.ElapsedGameTime;
+    if (_networkSendAccumulator >= _networkSendRate)
+    {
+      SendGameStateUpdates();
+      _networkSendAccumulator -= _networkSendRate;
+    }
   }
 
   private void ApplyPlayerInputs()
   {
-    foreach (var kvp in _latestInputs)
+    foreach (var kvp in _playerInputQueues)
     {
-      if (_players.TryGetValue(kvp.Key, out var player) &&
-          player.InputState is NetworkInputState networkInput)
+      string playerId = kvp.Key;
+      Queue<InputMessage> queue = kvp.Value;
+
+      if (_players.TryGetValue(playerId, out var player) && player.InputState is NetworkInputState networkInput)
       {
-        networkInput.ApplyInput(kvp.Value);
-        _lastProcessedInputTicks[kvp.Key] = kvp.Value.Tick;
+        if (queue.Count > 0)
+        {
+          var input = queue.Dequeue();
+          networkInput.ApplyInput(input);
+          _lastProcessedSequenceNumbers[playerId] = input.SequenceNumber;
+        }
       }
     }
-    _latestInputs.Clear();
   }
 
   private void SendGameStateUpdates()
@@ -175,19 +188,16 @@ public class GameServer
       {
         Tick = _currentTick,
         PlayerId = playerId,
-        LastProcessedInputTick = _lastProcessedInputTicks.GetValueOrDefault(playerId, 0)
+        LastProcessedSequenceNumber = _lastProcessedSequenceNumbers.GetValueOrDefault(playerId, 0)
       };
 
       foreach (var container in dirtyContainers)
       {
         var update = new ContainerStateUpdate { Id = container.Id };
 
-        if (container.Position.IsDirty)
-          update.Position = container.Position.Value;
-        if (container.Velocity.IsDirty)
-          update.Velocity = container.Velocity.Value;
-        if (container.Rotation.IsDirty)
-          update.Rotation = container.Rotation.Value;
+        if (container.Position.IsDirty) update.Position = container.Position.Value;
+        if (container.Velocity.IsDirty) update.Velocity = container.Velocity.Value;
+        if (container.Rotation.IsDirty) update.Rotation = container.Rotation.Value;
 
         message.ContainerUpdates[container.Id] = update;
       }

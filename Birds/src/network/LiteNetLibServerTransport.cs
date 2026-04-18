@@ -19,7 +19,6 @@ public class LiteNetLibServerTransport(int port) : IServerNetworkTransport
   public event Action<InputMessage> InputReceived;
   public event Action<PlayerJoinRequest, string> PlayerJoinRequested;
 
-
   public void Start()
   {
     _listener = new EventBasedNetListener();
@@ -33,7 +32,7 @@ public class LiteNetLibServerTransport(int port) : IServerNetworkTransport
     };
     _listener.PeerDisconnectedEvent += (peer, info) =>
     {
-      Debug.WriteLine($"[Server] Peer disconnected: {peer.Address} (id: {peer.Id})");
+      Debug.WriteLine($"[Server] Peer disconnected: {peer.Address}");
       if (_playerPeers.ContainsValue(peer))
       {
         var playerId = peer.Id.ToString();
@@ -43,6 +42,7 @@ public class LiteNetLibServerTransport(int port) : IServerNetworkTransport
     };
     _listener.NetworkReceiveEvent += OnNetworkReceive;
     _netManager.Start(port);
+    Debug.WriteLine($"Game server started on port {port}");
   }
 
   public void Stop() => _netManager?.Stop();
@@ -50,50 +50,42 @@ public class LiteNetLibServerTransport(int port) : IServerNetworkTransport
 
   public void SendGameState(GameStateMessage state, string playerId)
   {
-    if (!_playerPeers.TryGetValue(playerId, out var peer))
-    {
-      Debug.WriteLine($"[Server] SendGameState failed - no peer for playerId: {playerId}");
-      return;
-    }
-    Debug.WriteLine($"[Server] Sending GameState to {playerId} ({state.ContainerUpdates.Count} updates)");
+    if (!_playerPeers.TryGetValue(playerId, out var peer)) return;
+
     var writer = new NetDataWriter();
     writer.Put((byte)MessageType.GameState);
     writer.PutGameStateMessage(state);
-    peer.Send(writer, DeliveryMethod.Unreliable);
+
+    peer.Send(writer, DeliveryMethod.Sequenced);
   }
 
   public void SendControllerSpawn(ControllerSpawnMessage message, string playerId)
   {
-    if (!_playerPeers.TryGetValue(playerId, out var peer))
-    {
-      Debug.WriteLine($"[Server] SendControllerSpawn failed - no peer for playerId: {playerId}");
-      return;
-    }
-    Debug.WriteLine($"[Server] Sending ControllerSpawn to {playerId} (controllerId: {message.Id}, ownerId: {message.OwnerId ?? "none"}, type: {message.ControllerType})");
+    if (!_playerPeers.TryGetValue(playerId, out var peer)) return;
+
     var writer = new NetDataWriter();
     writer.Put((byte)MessageType.ControllerSpawn);
     writer.PutControllerSpawnMessage(message);
+
     peer.Send(writer, DeliveryMethod.ReliableOrdered);
   }
 
-  public void SendWorldSnapshot(WorldSnapshotMessage snapshot, string playerId)
+  public void SendWorldSnapshot(WorldSnapshotMessage message, string playerId)
   {
-    if (!_playerPeers.TryGetValue(playerId, out var peer))
-    {
-      Debug.WriteLine($"[Server] SendWorldSnapshot failed - no peer for playerId: {playerId}");
-      return;
-    }
-    Debug.WriteLine($"[Server] Sending WorldSnapshot to {playerId} ({snapshot.Controllers.Count} controllers)");
+    if (!_playerPeers.TryGetValue(playerId, out var peer)) return;
+
     var writer = new NetDataWriter();
     writer.Put((byte)MessageType.WorldSnapshot);
-    writer.PutWorldSnapshotMessage(snapshot);
+    writer.PutWorldSnapshotMessage(message);
+
     peer.Send(writer, DeliveryMethod.ReliableOrdered);
   }
 
   private void OnNetworkReceive(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod deliveryMethod)
   {
-    MessageType messageType = (MessageType)reader.GetByte();
+    var messageType = (MessageType)reader.GetByte();
     Debug.WriteLine($"[Server] Received message type: {messageType} from peer: {peer.Id}");
+
     switch (messageType)
     {
       case MessageType.PlayerJoinRequest:
@@ -102,16 +94,13 @@ public class LiteNetLibServerTransport(int port) : IServerNetworkTransport
       case MessageType.Input:
         HandleInput(reader);
         break;
-      default:
-        Debug.WriteLine($"[Server] Unknown message type: {messageType}");
-        break;
     }
   }
 
   private void HandlePlayerJoinRequest(NetPeer peer, NetPacketReader reader)
   {
     var request = reader.GetPlayerJoinRequest();
-    string playerId = Guid.NewGuid().ToString();
+    string playerId = peer.Id.ToString();
     Debug.WriteLine($"[Server] PlayerJoinRequest from {request.DisplayName}, peer: {peer.Id}");
     _playerPeers[playerId] = peer;
     PlayerJoinRequested?.Invoke(request, playerId);

@@ -14,16 +14,13 @@ public class Reconciler
 
   public void ReconcileState(Controller localController, GameStateMessage serverState, IEnumerable<InputMessage> unprocessedInputs, NetworkInputState inputState)
   {
-    _snapshot.Capture(localController);
     ApplyServerState(localController, serverState);
     ReplayInputs(localController, unprocessedInputs, inputState);
   }
 
   private void ApplyServerState(Controller controller, GameStateMessage serverState)
   {
-    var containers = controller.FlattenHierarchy();
-
-    foreach (var container in containers)
+    foreach (var container in controller.FlattenHierarchy())
     {
       if (serverState.ContainerUpdates.TryGetValue(container.Id, out var update))
       {
@@ -42,7 +39,7 @@ public class Reconciler
     foreach (var input in inputs)
     {
       inputState.ApplyInput(input);
-      controller.Update(new GameTime(TimeSpan.FromSeconds(1.0 / 60.0), TimeSpan.FromSeconds(1.0 / 60.0)));
+      controller.Update(new GameTime(TimeSpan.FromSeconds(Game1.timeStep), TimeSpan.FromSeconds(Game1.timeStep)));
     }
   }
 }

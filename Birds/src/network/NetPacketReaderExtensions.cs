@@ -4,7 +4,6 @@ using Birds.src.utility;
 using LiteNetLib;
 using LiteNetLib.Utils;
 using Microsoft.Xna.Framework;
-using System.Collections.Generic;
 
 namespace Birds.src.network;
 
@@ -20,7 +19,7 @@ public static class NetPacketReaderExtensions
     return new InputMessage
     {
       PlayerId = reader.GetString(),
-      Tick = reader.GetLong(),
+      SequenceNumber = reader.GetLong(),
       IsPressed = reader.GetBool(),
       PositionGameCoords = reader.GetVector2(),
       CameraPosition = reader.GetVector2(),
@@ -42,7 +41,7 @@ public static class NetPacketReaderExtensions
     {
       Tick = reader.GetLong(),
       PlayerId = reader.GetString(),
-      LastProcessedInputTick = reader.GetLong()
+      LastProcessedSequenceNumber = reader.GetLong()
     };
 
     int count = reader.GetInt();
@@ -151,9 +150,7 @@ public static class NetPacketReaderExtensions
 
     int controllerCount = reader.GetInt();
     for (int i = 0; i < controllerCount; i++)
-    {
       snapshot.Controllers.Add(reader.GetControllerSpawnMessage());
-    }
 
     return snapshot;
   }

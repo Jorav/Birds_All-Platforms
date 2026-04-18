@@ -58,6 +58,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)src\network\RuntimeContext.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src\network\sync\ContainerFinder.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src\network\sync\HierarchySync.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\session\world\WorldSnapshot.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)src\session\world\WorldSnapshotBuilder.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src\utility\factories\NetworkMessageFactory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)src\utility\SizeReader.cs" />
     <Compile Include="..\Birds\src\player\IInputState.cs" />

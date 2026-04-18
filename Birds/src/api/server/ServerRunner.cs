@@ -22,8 +22,7 @@ public class ServerRunner
     Debug.WriteLine($"Game server started on port {port}");
 
     var sw = Stopwatch.StartNew();
-    const float tickRate = 1f / 20f;
-    var tickDelay = TimeSpan.FromSeconds(tickRate);
+    var tickDelay = TimeSpan.FromSeconds(Game1.timeStep);
 
     while (!token.IsCancellationRequested)
     {

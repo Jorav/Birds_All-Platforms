@@ -14,17 +14,17 @@ namespace Birds.src.session.world;
 
 public class World
 {
-  private readonly List<Controller> playerControllers = new();
-  private readonly List<Controller> otherControllers = new();
-  private readonly AABBTree collisionManager = new();
+  private readonly List<Controller> _playerControllers = new();
+  private readonly List<Controller> _otherControllers = new();
+  private readonly AABBTree _collisionManager = new();
 
   public List<Background> Backgrounds { get; } = new();
   public List<Background> Foregrounds { get; } = new();
-  public IEnumerable<Controller> Controllers => playerControllers.Concat(otherControllers);
+  public IEnumerable<Controller> Controllers => _playerControllers.Concat(_otherControllers);
 
-  public void AddController(Controller c) => otherControllers.Add(c);
-  public void RemoveController(Controller c) => otherControllers.Remove(c);
-  public void AddPlayerController(Controller c) => playerControllers.Add(c);
+  public void AddController(Controller c) => _otherControllers.Add(c);
+  public void RemoveController(Controller c) => _otherControllers.Remove(c);
+  public void AddPlayerController(Controller c) => _playerControllers.Add(c);
 
   public Controller AddPlayer(IInputState input)
   {
@@ -33,11 +33,11 @@ public class World
         ID_CONTROLLER.PLAYER,
         input
     );
-    playerControllers.Add(playerController);
+    _playerControllers.Add(playerController);
     return playerController;
   }
 
-  public void RemovePlayer(Controller c) => playerControllers.Remove(c);
+  public void RemovePlayer(Controller c) => _playerControllers.Remove(c);
 
   public void Update(GameTime gameTime)
   {
@@ -57,8 +57,11 @@ public class World
 
     if (collidables.Count > 0)
     {
-      collisionManager.BuildTree(collidables);
-      collisionManager.AddInternalCollisions();
+      _collisionManager.BuildTree(collidables);
+      _collisionManager.AddInternalCollisions();
     }
   }
+
+  public WorldSnapshot Capture(long tick) => WorldSnapshotBuilder.Capture(this, tick);
+  public void Restore(WorldSnapshot snapshot) => WorldSnapshotBuilder.Restore(this, snapshot);
 }

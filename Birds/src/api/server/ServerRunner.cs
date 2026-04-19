@@ -17,21 +17,26 @@ public class ServerRunner
   {
     _networkTransport = new LiteNetLibServerTransport(port);
     _gameServer = new GameServer(_networkTransport);
-
     _networkTransport.Start();
-    Debug.WriteLine($"Game server started on port {port}");
 
+    var tickInterval = TimeSpan.FromSeconds(Game1.timeStep);
     var sw = Stopwatch.StartNew();
-    var tickDelay = TimeSpan.FromSeconds(Game1.timeStep);
+    var nextTick = sw.Elapsed;
 
     while (!token.IsCancellationRequested)
     {
       _networkTransport.PollEvents();
-      _gameServer.Update(new GameTime(sw.Elapsed, tickDelay));
-      await Task.Delay(tickDelay, token).ConfigureAwait(false);
+      _gameServer.Update(new GameTime(sw.Elapsed, tickInterval));
+      nextTick += tickInterval;
+
+      var remaining = nextTick - sw.Elapsed;
+      if (remaining > TimeSpan.FromMilliseconds(2))
+        await Task.Delay(remaining - TimeSpan.FromMilliseconds(2), token).ConfigureAwait(false);
+
+      while (sw.Elapsed < nextTick) { }
     }
 
     _networkTransport.Stop();
-    Debug.WriteLine("Game server stopped.");
   }
+
 }

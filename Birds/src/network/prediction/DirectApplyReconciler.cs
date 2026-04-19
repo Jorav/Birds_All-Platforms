@@ -14,7 +14,7 @@ public class DirectApplyReconciler : ReconcilerBase
       InputBuffer inputBuffer,
       NetworkInputState localPlayerInput)
   {
-    ApplyServerCorrections(state, world, localPlayer, skipLocalPlayer: true);
+    ApplyServerCorrections(state, world, localPlayer, skipLocalPlayer: false);
     ApplyRemotePlayerInputStates(state, world, localPlayer);
     inputBuffer.RemoveProcessedInputs(state.LastProcessedSequenceNumber);
   }

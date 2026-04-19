@@ -35,14 +35,15 @@ public class MultiplayerSession : GameSession
   private bool _worldSnapshotReceived = false;
 
   private readonly ConcurrentQueue<Action> _networkEventQueue = new();
-
   private readonly InputBuffer _inputBuffer = new();
   private readonly TickManager _tickManager = new();
 
-  private NetworkInputState _replayInput;
-
   private TimeSpan _networkSendAccumulator = TimeSpan.Zero;
   private readonly TimeSpan _networkSendRate = TimeSpan.FromSeconds(1f / 20f);
+
+  private readonly Action<GameStateMessage> _onStateReceived;
+  private readonly Action<ControllerSpawnMessage> _onControllerSpawnReceived;
+  private readonly Action<WorldSnapshotMessage> _onWorldSnapshotReceived;
 
   public MultiplayerSession(
       ClientSession session,
@@ -56,6 +57,13 @@ public class MultiplayerSession : GameSession
     _graphicsDevice = graphicsDevice;
     _networkTransport = networkTransport;
     _reconciler = reconciler;
+
+    _onStateReceived = state =>
+        _networkEventQueue.Enqueue(() => OnGameStateReceived(state));
+    _onControllerSpawnReceived = spawn =>
+        _networkEventQueue.Enqueue(() => OnControllerSpawned(spawn));
+    _onWorldSnapshotReceived = snapshot =>
+        _networkEventQueue.Enqueue(() => OnWorldSnapshotReceived(snapshot));
   }
 
   public override async Task Initialize()
@@ -66,6 +74,7 @@ public class MultiplayerSession : GameSession
     int timeout = 0;
     while ((LocalPlayer == null || !_worldSnapshotReceived) && timeout < 100)
     {
+      _networkTransport.PollEvents();
       ProcessNetworkQueue();
       await Task.Delay(50);
       timeout++;
@@ -80,24 +89,18 @@ public class MultiplayerSession : GameSession
 
   public override async Task Connect()
   {
-    _networkTransport.StateReceived += state =>
-        _networkEventQueue.Enqueue(() => OnGameStateReceived(state));
-    _networkTransport.ControllerSpawnReceived += spawn =>
-        _networkEventQueue.Enqueue(() => OnControllerSpawned(spawn));
-    _networkTransport.WorldSnapshotReceived += snapshot =>
-        _networkEventQueue.Enqueue(() => OnWorldSnapshotReceived(snapshot));
+    _networkTransport.StateReceived += _onStateReceived;
+    _networkTransport.ControllerSpawnReceived += _onControllerSpawnReceived;
+    _networkTransport.WorldSnapshotReceived += _onWorldSnapshotReceived;
 
     await _networkTransport.Connect();
   }
 
   public override async Task Disconnect()
   {
-    _networkTransport.StateReceived -= state =>
-        _networkEventQueue.Enqueue(() => OnGameStateReceived(state));
-    _networkTransport.ControllerSpawnReceived -= spawn =>
-        _networkEventQueue.Enqueue(() => OnControllerSpawned(spawn));
-    _networkTransport.WorldSnapshotReceived -= snapshot =>
-        _networkEventQueue.Enqueue(() => OnWorldSnapshotReceived(snapshot));
+    _networkTransport.StateReceived -= _onStateReceived;
+    _networkTransport.ControllerSpawnReceived -= _onControllerSpawnReceived;
+    _networkTransport.WorldSnapshotReceived -= _onWorldSnapshotReceived;
 
     await _networkTransport.Disconnect();
   }
@@ -165,15 +168,12 @@ public class MultiplayerSession : GameSession
   private void OnWorldSnapshotReceived(WorldSnapshotMessage snapshot)
   {
     _tickManager.SynchronizeWithServer(snapshot.Tick);
-
     localPlayerId = snapshot.OwnController.OwnerId;
     OnControllerSpawned(snapshot.OwnController);
     foreach (var controllerSpawn in snapshot.Controllers)
       OnControllerSpawned(controllerSpawn);
-
     _worldSnapshotReceived = true;
   }
-
 
   private void OnControllerSpawned(ControllerSpawnMessage msg)
   {
@@ -203,11 +203,7 @@ public class MultiplayerSession : GameSession
         ? input
         : new NetworkInputState();
 
-    var controller = ControllerFactory.Create(
-        allEntities,
-        msg.ControllerType,
-        controllerInput);
-
+    var controller = ControllerFactory.Create(allEntities, msg.ControllerType, controllerInput);
     controller.Id = msg.Id;
     controller.Position.Value = msg.Position;
 
@@ -236,19 +232,24 @@ public class MultiplayerSession : GameSession
     }
   }
 
-
   private void OnGameStateReceived(GameStateMessage state)
   {
     if (!_isInitialized) return;
-    if (LocalPlayer?.InputState is not Input localInput) return;
-    var replayInput = GetOrCreateReplayInput();
 
-    _reconciler.OnServerState(state, world, LocalPlayer, _inputBuffer, replayInput);
+    var localPlayer = LocalPlayer;
+    if (localPlayer?.Controller == null) return;
+
+    Debug.WriteLine($"[Client] Server tick: {state.Tick}, Client tick: {_tickManager.CurrentTick}, Delta: {_tickManager.CurrentTick - state.Tick}");
+
+    if (localPlayer.Controller.Position.Value != default)
+    {
+      if (state.ContainerUpdates.TryGetValue(localPlayer.Controller.Id, out var update) && update.Position.HasValue)
+      {
+        Debug.WriteLine($"[Client] Local player position - Client: {localPlayer.Controller.Position.Value}, Server: {update.Position.Value}, Diff: {Vector2.Distance(localPlayer.Controller.Position.Value, update.Position.Value)}");
+      }
+    }
+
+    _reconciler.OnServerState(state, world, localPlayer, _inputBuffer, null);
   }
 
-  private NetworkInputState GetOrCreateReplayInput()
-  {
-    _replayInput ??= new NetworkInputState();
-    return _replayInput;
-  }
 }

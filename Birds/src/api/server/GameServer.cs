@@ -197,6 +197,14 @@ public class GameServer
         spawnMsg.ControllerType = ID_CONTROLLER.REMOTE_PLAYER;
       snapshot.Controllers.Add(spawnMsg);
     }
+    foreach (var bg in _world.Backgrounds)
+    {
+      snapshot.Controllers.Add(BuildSpawnMessage(bg));
+    }
+    foreach (var fg in _world.Foregrounds)
+    {
+      snapshot.Controllers.Add(BuildSpawnMessage(fg));
+    }
 
     return snapshot;
   }

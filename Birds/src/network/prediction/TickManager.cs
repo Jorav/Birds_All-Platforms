@@ -1,23 +1,32 @@
-﻿namespace Birds.src.prediction;
+﻿using System;
+
+namespace Birds.src.prediction;
 
 public class TickManager
 {
-  public long CurrentTick { get; private set; }
+  public long CurrentTick => _localTick + _serverTickOffset;
+  private long _localTick;
+  private long _serverTickOffset;
+
   public long CurrentSequenceNumber { get; private set; }
 
-  public void IncrementTick()
-  {
-    CurrentTick++;
-  }
+  public void IncrementTick() => _localTick++;
 
-  public long NextSequenceNumber()
+  public long NextSequenceNumber() => ++CurrentSequenceNumber;
+  public void AdjustClock(long clientSentTick, long serverTickAtReceipt, long clientReceivedTick)
   {
-    return ++CurrentSequenceNumber;
+    long roundTripTime = clientReceivedTick - clientSentTick;
+    long latency = roundTripTime / 2;
+    long targetServerTick = serverTickAtReceipt + latency;
+    _serverTickOffset = targetServerTick - _localTick;
   }
 
   public void SynchronizeWithServer(long serverTick)
   {
-    if (serverTick > CurrentTick)
-      CurrentTick = serverTick;
+    long delta = serverTick - CurrentTick;
+    if (Math.Abs(delta) > 2)
+    {
+      _serverTickOffset += delta;
+    }
   }
 }

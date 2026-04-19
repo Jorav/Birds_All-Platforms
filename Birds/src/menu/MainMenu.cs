@@ -112,7 +112,7 @@ public class MainMenu : MenuState
           game,
           graphicsDevice,
           networkTransport,
-          isHost: true
+          new DirectApplyReconciler()
       );
 
       await multiplayerSession.Initialize();

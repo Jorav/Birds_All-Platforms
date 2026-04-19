@@ -6,25 +6,31 @@ namespace Birds.src.prediction;
 
 public class InputBuffer
 {
-  private readonly List<InputMessage> _inputs = new();
+  private readonly LinkedList<InputMessage> _inputs = new();
 
   public void AddInput(InputMessage input)
   {
-    _inputs.Add(input);
+    _inputs.AddLast(input);
   }
 
   public void RemoveProcessedInputs(long lastProcessedSequenceNumber)
   {
-    _inputs.RemoveAll(input => input.SequenceNumber <= lastProcessedSequenceNumber);
+    while (_inputs.First != null && _inputs.First.Value.SequenceNumber <= lastProcessedSequenceNumber)
+      _inputs.RemoveFirst();
   }
 
-  public IEnumerable<InputMessage> GetUnprocessedInputs()
+  public IEnumerable<InputMessage> GetInputsAfterTick(long tick)
   {
-    return _inputs.ToList();
+    var node = _inputs.First;
+    while (node != null && node.Value.Tick <= tick)
+      node = node.Next;
+
+    while (node != null)
+    {
+      yield return node.Value;
+      node = node.Next;
+    }
   }
 
-  public void Clear()
-  {
-    _inputs.Clear();
-  }
+  public void Clear() => _inputs.Clear();
 }

@@ -4,12 +4,14 @@ using Birds.src.api.transport;
 using Birds.src.containers.composite;
 using Birds.src.containers.controller;
 using Birds.src.containers.entity;
+using Birds.src.factories;
 using Birds.src.network.sync;
 using Birds.src.player;
 using Birds.src.session.world;
 using Birds.src.utility;
 using Microsoft.Xna.Framework;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -24,22 +26,49 @@ public class GameServer
 
   private TimeSpan _networkSendAccumulator = TimeSpan.Zero;
   private readonly TimeSpan _networkSendRate = TimeSpan.FromSeconds(1f / 20f);
+  private readonly ConcurrentQueue<Action> _networkEventQueue = new();
 
-  private Dictionary<string, Queue<InputMessage>> _playerInputQueues = new();
-  private Dictionary<string, Player> _players = new();
-  private Dictionary<string, long> _lastProcessedSequenceNumbers = new();
+  private readonly Dictionary<string, Queue<InputMessage>> _playerInputQueues = new();
+  private readonly Dictionary<string, Player> _players = new();
+  private readonly Dictionary<string, long> _lastProcessedSequenceNumbers = new();
+  private readonly Dictionary<string, InputMessage> _lastReceivedInputs = new();
 
   public GameServer(IServerNetworkTransport networkTransport)
   {
     _networkTransport = networkTransport;
     _world = new World();
-
-    _networkTransport.InputReceived += OnInputReceived;
-    _networkTransport.PlayerConnected += OnPlayerConnected;
-    _networkTransport.PlayerDisconnected += OnPlayerDisconnected;
-    _networkTransport.PlayerJoinRequested += OnPlayerJoinRequested;
+    _networkTransport.InputReceived += input =>
+        _networkEventQueue.Enqueue(() => OnInputReceived(input));
+    _networkTransport.PlayerConnected += playerId =>
+        _networkEventQueue.Enqueue(() => OnPlayerConnected(playerId));
+    _networkTransport.PlayerDisconnected += playerId =>
+        _networkEventQueue.Enqueue(() => OnPlayerDisconnected(playerId));
+    _networkTransport.PlayerJoinRequested += (request, playerId) =>
+        _networkEventQueue.Enqueue(() => OnPlayerJoinRequested(request, playerId));
 
     WorldInitializer.Initialize(_world);
+  }
+
+  public void Update(GameTime gameTime)
+  {
+    ProcessNetworkQueue();
+
+    ApplyPlayerInputs();
+    _world.Update(gameTime);
+    _currentTick++;
+
+    _networkSendAccumulator += gameTime.ElapsedGameTime;
+    if (_networkSendAccumulator >= _networkSendRate)
+    {
+      SendGameStateUpdates();
+      _networkSendAccumulator -= _networkSendRate;
+    }
+  }
+
+  private void ProcessNetworkQueue()
+  {
+    while (_networkEventQueue.TryDequeue(out var action))
+      action();
   }
 
   private void OnPlayerJoinRequested(PlayerJoinRequest joinRequest, string playerId)
@@ -53,9 +82,11 @@ public class GameServer
     }
 
     var networkInput = new NetworkInputState();
-    var player = new Player(playerId, networkInput);
     var playerController = _world.AddPlayer(networkInput);
+
+    var player = new Player(playerId, networkInput);
     player.SetController(playerController);
+
     _players[playerId] = player;
     _lastProcessedSequenceNumbers[playerId] = 0;
     _playerInputQueues[playerId] = new Queue<InputMessage>();
@@ -64,13 +95,92 @@ public class GameServer
     Debug.WriteLine($"[Server] Sending world snapshot to {playerId} ({snapshot.Controllers.Count} controllers)");
     _networkTransport.SendWorldSnapshot(snapshot, playerId);
 
-    var newPlayerSpawnMsg = BuildSpawnMessage(playerController);
-    newPlayerSpawnMsg.ControllerType = ID_CONTROLLER.REMOTE_PLAYER;
-    foreach (var otherPlayerId in _players.Keys.Where(id => id != playerId))
+    var newPlayerSpawn = BuildSpawnMessage(playerController);
+    newPlayerSpawn.OwnerId = null;
+    newPlayerSpawn.ControllerType = ID_CONTROLLER.REMOTE_PLAYER;
+    foreach (var otherId in _players.Keys.Where(id => id != playerId))
     {
-      Debug.WriteLine($"[Server] Notifying {otherPlayerId} of new player controller {playerController.Id}");
-      _networkTransport.SendControllerSpawn(newPlayerSpawnMsg, otherPlayerId);
+      Debug.WriteLine($"[Server] Notifying {otherId} of new player {playerController.Id}");
+      _networkTransport.SendControllerSpawn(newPlayerSpawn, otherId);
     }
+  }
+
+  private void OnPlayerConnected(string playerId)
+  {
+    Debug.WriteLine($"[Server] Player connected: {playerId}");
+  }
+
+  private void OnPlayerDisconnected(string playerId)
+  {
+    Debug.WriteLine($"[Server] Player disconnected: {playerId}");
+    if (!_players.TryGetValue(playerId, out var player)) return;
+
+    _world.RemovePlayer(player.Controller);
+    _players.Remove(playerId);
+    _lastProcessedSequenceNumbers.Remove(playerId);
+    _playerInputQueues.Remove(playerId);
+    _lastReceivedInputs.Remove(playerId);
+  }
+
+  private void OnInputReceived(InputMessage input)
+  {
+    if (_playerInputQueues.TryGetValue(input.PlayerId, out var queue))
+      queue.Enqueue(input);
+    _lastReceivedInputs[input.PlayerId] = input;
+  }
+
+  private void ApplyPlayerInputs()
+  {
+    foreach (var (playerId, queue) in _playerInputQueues)
+    {
+      if (!_players.TryGetValue(playerId, out var player)) continue;
+      if (player.InputState is not NetworkInputState networkInput) continue;
+
+      if (queue.Count > 0)
+      {
+        var input = queue.Dequeue();
+        networkInput.ApplyInput(input);
+        _lastProcessedSequenceNumbers[playerId] = input.SequenceNumber;
+      }
+    }
+  }
+
+  private void SendGameStateUpdates()
+  {
+    var dirtyContainers = HierarchySync.GetDirtyContainers(_world);
+    if (dirtyContainers.Count == 0) return;
+
+    foreach (var (playerId, player) in _players)
+    {
+      var message = new GameStateMessage
+      {
+        Tick = _currentTick,
+        PlayerId = playerId,
+        LastProcessedSequenceNumber = _lastProcessedSequenceNumbers.GetValueOrDefault(playerId, 0)
+      };
+
+      foreach (var container in dirtyContainers)
+      {
+        var update = new ContainerStateUpdate { Id = container.Id };
+        if (container.Position.IsDirty) update.Position = container.Position.Value;
+        if (container.Velocity.IsDirty) update.Velocity = container.Velocity.Value;
+        if (container.Rotation.IsDirty) update.Rotation = container.Rotation.Value;
+        message.ContainerUpdates[container.Id] = update;
+      }
+
+      foreach (var (otherPlayerId, otherPlayer) in _players)
+      {
+        if (otherPlayerId == playerId) continue;
+        if (!_lastReceivedInputs.TryGetValue(otherPlayerId, out var lastInput)) continue;
+        if (otherPlayer.Controller == null) continue;
+
+        message.PlayerInputStates[otherPlayer.Controller.Id] = lastInput;
+      }
+
+      _networkTransport.SendGameState(message, playerId);
+    }
+
+    HierarchySync.ClearDirtyFlags(dirtyContainers);
   }
 
   private WorldSnapshotMessage BuildWorldSnapshot(string playerId, Controller playerController)
@@ -80,10 +190,10 @@ public class GameServer
 
     var snapshot = new WorldSnapshotMessage { OwnController = ownSpawn };
 
-    foreach (var c in _world.Controllers.Where(c => c.Id != playerController.Id))
+    foreach (var controller in _world.Controllers.Where(c => c.Id != playerController.Id))
     {
-      var spawnMsg = BuildSpawnMessage(c);
-      if (c.ControllerId == ID_CONTROLLER.PLAYER)
+      var spawnMsg = BuildSpawnMessage(controller);
+      if (controller.ControllerId == ID_CONTROLLER.PLAYER)
         spawnMsg.ControllerType = ID_CONTROLLER.REMOTE_PLAYER;
       snapshot.Controllers.Add(spawnMsg);
     }
@@ -120,92 +230,5 @@ public class GameServer
     }
 
     return message;
-  }
-
-  private void OnInputReceived(InputMessage input)
-  {
-    if (_playerInputQueues.TryGetValue(input.PlayerId, out var queue))
-      queue.Enqueue(input);
-  }
-
-  private void OnPlayerConnected(string playerId)
-  {
-    Debug.WriteLine($"[Server] Player connected: {playerId}");
-  }
-
-  private void OnPlayerDisconnected(string playerId)
-  {
-    Debug.WriteLine($"[Server] Player disconnected: {playerId}");
-    if (_players.TryGetValue(playerId, out var player))
-    {
-      _world.RemovePlayer(player.Controller);
-      _players.Remove(playerId);
-      _lastProcessedSequenceNumbers.Remove(playerId);
-      _playerInputQueues.Remove(playerId);
-    }
-  }
-
-  public void Update(GameTime gameTime)
-  {
-    ApplyPlayerInputs();
-    _world.Update(gameTime);
-    _currentTick++;
-
-    _networkSendAccumulator += gameTime.ElapsedGameTime;
-    if (_networkSendAccumulator >= _networkSendRate)
-    {
-      SendGameStateUpdates();
-      _networkSendAccumulator -= _networkSendRate;
-    }
-  }
-
-  private void ApplyPlayerInputs()
-  {
-    foreach (var kvp in _playerInputQueues)
-    {
-      string playerId = kvp.Key;
-      Queue<InputMessage> queue = kvp.Value;
-
-      if (_players.TryGetValue(playerId, out var player) && player.InputState is NetworkInputState networkInput)
-      {
-        if (queue.Count > 0)
-        {
-          var input = queue.Dequeue();
-          networkInput.ApplyInput(input);
-          _lastProcessedSequenceNumbers[playerId] = input.SequenceNumber;
-        }
-      }
-    }
-  }
-
-  private void SendGameStateUpdates()
-  {
-    var dirtyContainers = HierarchySync.GetDirtyContainers(_world);
-
-    foreach (var playerId in _players.Keys)
-    {
-      var message = new GameStateMessage
-      {
-        Tick = _currentTick,
-        PlayerId = playerId,
-        LastProcessedSequenceNumber = _lastProcessedSequenceNumbers.GetValueOrDefault(playerId, 0)
-      };
-
-      foreach (var container in dirtyContainers)
-      {
-        var update = new ContainerStateUpdate { Id = container.Id };
-
-        if (container.Position.IsDirty) update.Position = container.Position.Value;
-        if (container.Velocity.IsDirty) update.Velocity = container.Velocity.Value;
-        if (container.Rotation.IsDirty) update.Rotation = container.Rotation.Value;
-
-        message.ContainerUpdates[container.Id] = update;
-      }
-
-      if (message.ContainerUpdates.Count > 0)
-        _networkTransport.SendGameState(message, playerId);
-    }
-
-    HierarchySync.ClearDirtyFlags(dirtyContainers);
   }
 }

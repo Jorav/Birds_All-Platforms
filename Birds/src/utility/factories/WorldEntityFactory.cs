@@ -82,34 +82,37 @@ public static class WorldEntityFactory
 
   public static List<IEntity> CreateEntities(Vector2 position, int numberOfEntities, ID_ENTITY id, bool isBackground = false, bool isComposite = false)
   {
-    List<IEntity> returnedList = new List<IEntity>();
-    WorldEntity we = GetEntity(position, id, isComposite);
+    if (numberOfEntities <= 0) return new List<IEntity>();
+
+    var returnedList = new List<IEntity>();
+    var we = GetEntity(position, id, isComposite);
     returnedList.Add(we);
 
     if (numberOfEntities > 1)
     {
-      Random rnd = new Random();
-      if (!isBackground)
+      var rnd = new Random();
+      for (int i = 0; i < numberOfEntities - 1; i++)
       {
-        for (int i = 0; i < numberOfEntities - 1; i++)
+        if (!isBackground)
         {
           float rRadius = (float)(rnd.NextDouble() * we.Radius * 2 * Math.Sqrt(numberOfEntities));
           float rAngle = (float)(rnd.NextDouble() * 2 * Math.PI);
-          we = GetEntity(new Vector2((float)Math.Cos(rAngle), (float)Math.Sin(rAngle)) * rRadius + position, id, isComposite);
-          returnedList.Add(we);
+          we = GetEntity(
+              new Vector2((float)Math.Cos(rAngle), (float)Math.Sin(rAngle)) * rRadius + position,
+              id, isComposite);
         }
-      }
-      else//TODO: Update how backgrounds are handled
-      {
-        for (int i = 0; i < numberOfEntities - 1; i++)
+        else
         {
-          float x = 0 + (float)((rnd.NextDouble() * (Game1.ScreenWidth - 32 * 2) - Game1.ScreenWidth / 2) + 32);
-          float y = 0 + (float)((rnd.NextDouble() * (Game1.ScreenHeight - 32 * 2) - Game1.ScreenHeight / 2) + 32);
+          // TODO: Update how backgrounds are handled
+          float x = (float)(rnd.NextDouble() * (Game1.ScreenWidth - 64) - Game1.ScreenWidth / 2 + 32);
+          float y = (float)(rnd.NextDouble() * (Game1.ScreenHeight - 64) - Game1.ScreenHeight / 2 + 32);
           we = GetEntity(new Vector2(x, y), id, isComposite);
-          returnedList.Add(we);
         }
+        returnedList.Add(we);
       }
     }
+
     return returnedList;
   }
+
 }

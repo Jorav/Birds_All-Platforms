@@ -35,6 +35,7 @@ public class ControllerSpawnMessage
 
 public class WorldSnapshotMessage
 {
+  public long Tick { get; set; }
   public ControllerSpawnMessage OwnController { get; set; }
   public List<ControllerSpawnMessage> Controllers { get; set; } = new();
 }

@@ -9,6 +9,7 @@ public class GameStateMessage
   public string PlayerId { get; set; }
   public long LastProcessedSequenceNumber { get; set; }
   public Dictionary<string, ContainerStateUpdate> ContainerUpdates { get; set; } = new();
+  public Dictionary<string, InputMessage> PlayerInputStates { get; set; } = new();
 }
 
 public class ContainerStateUpdate

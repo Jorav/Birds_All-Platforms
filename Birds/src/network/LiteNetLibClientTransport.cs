@@ -1,8 +1,11 @@
-﻿using Birds.src.api.contracts;
+﻿using Birds.src.api;
+using Birds.src.api.contracts;
 using Birds.src.api.transport;
+using Birds.src.network.serialization;
 using LiteNetLib;
 using LiteNetLib.Utils;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 
@@ -12,10 +15,13 @@ public class LiteNetLibClientTransport(
     string serverAddress,
     int serverPort) : IClientNetworkTransport
 {
+  private const int MaxConnectAttempts = 50;
+  private const int ConnectPollIntervalMilliseconds = 100;
+
   private NetManager _netManager;
   private NetPeer _serverPeer;
   private EventBasedNetListener _listener;
-  private bool _connected = false;
+  private bool _connected;
 
   public event Action<GameStateMessage> StateReceived;
   public event Action<ControllerSpawnMessage> ControllerSpawnReceived;
@@ -26,7 +32,7 @@ public class LiteNetLibClientTransport(
     _listener = new EventBasedNetListener();
     _netManager = new NetManager(_listener) { AutoRecycle = true };
 
-    _listener.ConnectionRequestEvent += request => request.AcceptIfKey("Birds");
+    _listener.ConnectionRequestEvent += request => request.AcceptIfKey(NetworkSettings.ConnectionKey);
     _listener.PeerConnectedEvent += peer =>
     {
       Debug.WriteLine($"[Client] Connected to server: {peer.Address}");
@@ -37,18 +43,21 @@ public class LiteNetLibClientTransport(
     _listener.NetworkReceiveEvent += OnNetworkReceive;
 
     _netManager.Start();
-    _netManager.Connect(serverAddress, serverPort, "Birds");
+    _netManager.Connect(serverAddress, serverPort, NetworkSettings.ConnectionKey);
 
-    int timeout = 0;
-    while (!_connected && timeout < 50)
+    int attempts = 0;
+    while (!_connected && attempts < MaxConnectAttempts)
     {
       _netManager.PollEvents();
-      await Task.Delay(100);
-      timeout++;
+      await Task.Delay(ConnectPollIntervalMilliseconds);
+      attempts++;
     }
 
-    if (!_connected) throw new Exception("Failed to connect to server");
-    Debug.WriteLine("[Client] Connected successfully");
+    if (!_connected)
+    {
+      _netManager.Stop();
+      throw new Exception($"Could not connect to {serverAddress}:{serverPort}");
+    }
   }
 
   public async Task Disconnect()
@@ -59,20 +68,27 @@ public class LiteNetLibClientTransport(
 
   public void SendPlayerJoin(PlayerJoinRequest joinRequest)
   {
-    if (_serverPeer == null) return;
-    Debug.WriteLine($"[Client] Sending PlayerJoinRequest (name: {joinRequest.DisplayName})");
+    if (_serverPeer == null)
+    {
+      return;
+    }
+
     var writer = new NetDataWriter();
     writer.Put((byte)MessageType.PlayerJoinRequest);
     writer.PutPlayerJoinRequest(joinRequest);
     _serverPeer.Send(writer, DeliveryMethod.ReliableOrdered);
   }
 
-  public void SendInput(InputMessage input)
+  public void SendInputs(IReadOnlyList<InputMessage> inputs)
   {
-    if (_serverPeer == null) return;
+    if (_serverPeer == null || inputs.Count == 0)
+    {
+      return;
+    }
+
     var writer = new NetDataWriter();
     writer.Put((byte)MessageType.Input);
-    writer.PutInputMessage(input);
+    writer.PutInputMessages(inputs);
     _serverPeer.Send(writer, DeliveryMethod.Unreliable);
   }
 
@@ -81,39 +97,18 @@ public class LiteNetLibClientTransport(
   private void OnNetworkReceive(NetPeer peer, NetPacketReader reader, byte channel, DeliveryMethod deliveryMethod)
   {
     var messageType = (MessageType)reader.GetByte();
-    Debug.WriteLine($"[Client] Received message type: {messageType}");
 
     switch (messageType)
     {
       case MessageType.GameState:
-        HandleGameState(reader);
+        StateReceived?.Invoke(reader.GetGameStateMessage());
         break;
       case MessageType.ControllerSpawn:
-        HandleControllerSpawn(reader);
+        ControllerSpawnReceived?.Invoke(reader.GetControllerSpawnMessage());
         break;
       case MessageType.WorldSnapshot:
-        HandleWorldSnapshot(reader);
+        WorldSnapshotReceived?.Invoke(reader.GetWorldSnapshotMessage());
         break;
     }
-  }
-
-  private void HandleGameState(NetPacketReader reader)
-  {
-    var gameState = reader.GetGameStateMessage();
-    Debug.WriteLine($"[Client] GameState received (tick: {gameState.Tick}, updates: {gameState.ContainerUpdates.Count})");
-    StateReceived?.Invoke(gameState);
-  }
-
-  private void HandleControllerSpawn(NetPacketReader reader)
-  {
-    var message = reader.GetControllerSpawnMessage();
-    ControllerSpawnReceived?.Invoke(message);
-  }
-
-  private void HandleWorldSnapshot(NetPacketReader reader)
-  {
-    var message = reader.GetWorldSnapshotMessage();
-    Debug.WriteLine($"[Client] WorldSnapshot received ({message.Controllers.Count} controllers)");
-    WorldSnapshotReceived?.Invoke(message);
   }
 }

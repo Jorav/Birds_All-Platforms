@@ -25,6 +25,14 @@ public class MouseDevice : IPointerDevice
     IsReleased = mouse.LeftButton == ButtonState.Released;
   }
 
+  public void Reset()
+  {
+    WasPressed = IsPressed;
+    previousScreenPosition = ScreenPosition;
+    IsPressed = false;
+    IsReleased = true;
+  }
+
   public void HandleZoom(Camera camera)
   {
     float scrollValue = Mouse.GetState().ScrollWheelValue;

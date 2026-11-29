@@ -55,8 +55,7 @@ public class FlockingCohesionModule : ModuleBase
 
     if (distance < 0.1f)
     {
-      var random = new Random();
-      float angle = (float)(random.NextDouble() * Math.PI * 2);
+      float angle = (float)(Random.Shared.NextDouble() * Math.PI * 2);
       direction = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
       distance = 0.1f;
     }

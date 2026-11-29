@@ -13,4 +13,5 @@ public interface IPointerDevice
   bool WasJustReleased => !IsPressed && WasPressed;
   void Update(GameTime gameTime);
   void HandleZoom(Camera camera);
+  void Reset();
 }

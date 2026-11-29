@@ -1,5 +1,6 @@
 ﻿using Microsoft.Xna.Framework;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -11,8 +12,8 @@ public abstract class ModuleBase
   public IModuleContainer container;
   private List<IPropertySync> _propertySyncs = new List<IPropertySync>(32);
 
-  private static readonly Dictionary<PropertyInfo, Delegate> _getterCache = new Dictionary<PropertyInfo, Delegate>();
-  private static readonly Dictionary<PropertyInfo, Delegate> _setterCache = new Dictionary<PropertyInfo, Delegate>();
+  private static readonly ConcurrentDictionary<PropertyInfo, Delegate> _getterCache = new();
+  private static readonly ConcurrentDictionary<PropertyInfo, Delegate> _setterCache = new();
 
   public virtual void Initialize(IModuleContainer container)
   {
@@ -55,34 +56,34 @@ public abstract class ModuleBase
 
   private static Func<object, T> GetOrCreateGetter<T>(PropertyInfo propertyInfo)
   {
-    if (!_getterCache.TryGetValue(propertyInfo, out var cached))
+    var getter = _getterCache.GetOrAdd(propertyInfo, property =>
     {
       var instance = Expression.Parameter(typeof(object), "instance");
       var body = Expression.Property(
-          Expression.Convert(instance, propertyInfo.DeclaringType),
-          propertyInfo
+          Expression.Convert(instance, property.DeclaringType),
+          property
       );
-      cached = Expression.Lambda<Func<object, T>>(body, instance).Compile();
-      _getterCache[propertyInfo] = cached;
-    }
-    return (Func<object, T>)cached;
+      return Expression.Lambda<Func<object, T>>(body, instance).Compile();
+    });
+
+    return (Func<object, T>)getter;
   }
 
   private static Action<object, T> GetOrCreateSetter<T>(PropertyInfo propertyInfo)
   {
-    if (!_setterCache.TryGetValue(propertyInfo, out var cached))
+    var setter = _setterCache.GetOrAdd(propertyInfo, property =>
     {
       var instance = Expression.Parameter(typeof(object), "instance");
       var value = Expression.Parameter(typeof(T), "value");
       var body = Expression.Call(
-          Expression.Convert(instance, propertyInfo.DeclaringType),
-          propertyInfo.SetMethod,
+          Expression.Convert(instance, property.DeclaringType),
+          property.SetMethod,
           value
       );
-      cached = Expression.Lambda<Action<object, T>>(body, instance, value).Compile();
-      _setterCache[propertyInfo] = cached;
-    }
-    return (Action<object, T>)cached;
+      return Expression.Lambda<Action<object, T>>(body, instance, value).Compile();
+    });
+
+    return (Action<object, T>)setter;
   }
 
   public virtual void UpdateModule(GameTime gameTime)

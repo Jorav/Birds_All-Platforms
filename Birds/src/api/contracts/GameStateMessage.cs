@@ -8,6 +8,7 @@ public class GameStateMessage
   public long Tick { get; set; }
   public string PlayerId { get; set; }
   public long LastProcessedSequenceNumber { get; set; }
+  public bool ProcessedNewInputThisTick { get; set; }
   public Dictionary<string, ContainerStateUpdate> ContainerUpdates { get; set; } = new();
   public Dictionary<string, InputMessage> PlayerInputStates { get; set; } = new();
 }

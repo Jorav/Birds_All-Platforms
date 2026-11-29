@@ -3,6 +3,7 @@ using Birds.src.api.server;
 using Birds.src.containers.composite;
 using Birds.src.factories;
 using Birds.src.menu;
+using Birds.src.menu.controls;
 using Birds.src.network;
 using Birds.src.player;
 using Birds.src.utility;
@@ -31,12 +32,12 @@ public class Game1 : Game
   public static bool DRAW_AABB_OUTLINE = false;
   public ServerManager ServerManager { get; } = new ServerManager();
 
-
   public Game1()
   {
     _graphics = new GraphicsDeviceManager(this);
     Content.RootDirectory = "Content";
     IsMouseVisible = true;
+    InactiveSleepTime = TimeSpan.Zero;
   }
 
   protected override void Initialize()
@@ -104,7 +105,15 @@ public class Game1 : Game
 
   protected override void Update(GameTime gameTime)
   {
-    _input.Update(gameTime);
+    if (IsActive)
+    {
+      _input.Update(gameTime);
+    }
+    else
+    {
+      _input.Suspend();
+    }
+
     currentState.Update(gameTime);
     currentState.PostUpdate();
     if (LOG_MODULE_PERFORMANCE)

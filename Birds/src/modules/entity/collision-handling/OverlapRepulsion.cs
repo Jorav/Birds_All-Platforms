@@ -8,8 +8,6 @@ namespace Birds.src.modules.entity.collision_handling;
 
 public class OverlapRepulsion : CollisionResponse
 {
-  private static readonly Random random = new Random();
-
   public override void HandleCollision(IModuleContainer self, IModuleContainer other)
   {
     if (self.GetManager() != null)
@@ -27,7 +25,7 @@ public class OverlapRepulsion : CollisionResponse
     }
 
     var multiplier = other.GetManager() == null
-      ? (other.Entities.Count > 0 ? 0.1f : 1f) 
+      ? (other.Entities.Count > 0 ? 0.1f : 1f)
       : 0.9f;
 
     movementModule.TotalExteriorForce += CalculateOverlapRepulsion(
@@ -44,19 +42,21 @@ public class OverlapRepulsion : CollisionResponse
 
     if (distance < 1f)
     {
-      float angle = (float)(random.NextDouble() * Math.PI * 2);
+      float angle = (float)(Random.Shared.NextDouble() * Math.PI * 2);
       distanceVector = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
       distance = 1f;
     }
 
     float overlap = self.Radius + other.Radius - distance;
     if (overlap <= 0)
+    {
       return Vector2.Zero;
+    }
 
     Vector2 direction = distanceVector / distance;
 
     float maxJitterDegrees = 15f;
-    float jitterRad = (float)((random.NextDouble() * 2 - 1) * maxJitterDegrees * Math.PI / 180.0);
+    float jitterRad = (float)((Random.Shared.NextDouble() * 2 - 1) * maxJitterDegrees * Math.PI / 180.0);
     float cos = (float)Math.Cos(jitterRad);
     float sin = (float)Math.Sin(jitterRad);
     direction = new Vector2(direction.X * cos - direction.Y * sin, direction.X * sin + direction.Y * cos);

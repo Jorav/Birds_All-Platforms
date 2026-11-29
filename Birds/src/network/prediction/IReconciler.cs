@@ -8,6 +8,8 @@ public interface IReconciler
 {
   void OnTick(World world, long tick);
 
+  void OnPostUpdate(World world, Player localPlayer, long sequenceNumber);
+
   void OnServerState(
       GameStateMessage state,
       World world,

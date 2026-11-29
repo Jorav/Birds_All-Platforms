@@ -1,5 +1,4 @@
 ﻿using Birds.src.events;
-using Birds.src.modules.entity;
 using Microsoft.Xna.Framework;
 
 namespace Birds.src.modules.composite;
@@ -9,7 +8,6 @@ public class CohesiveGroupRotationModule : RotationModuleBase
   public Vector2 Position { get; set; }
   public float Rotation { get; set; }
   private float previousRotation;
-
 
   protected override void ConfigurePropertySync()
   {
@@ -33,6 +31,11 @@ public class CohesiveGroupRotationModule : RotationModuleBase
     Rotation = CalculateRotation(position, Position);
   }
 
+  public void AcceptExternalRotation()
+  {
+    previousRotation = Rotation;
+  }
+
   public void UpdateSubentities()
   {
     float dRotation = Rotation - previousRotation;
@@ -45,7 +48,7 @@ public class CohesiveGroupRotationModule : RotationModuleBase
 
       Vector2 velocityChange = (newRelativePosition - relativePosition) / deltaTime;
       e.Velocity.Value += velocityChange;
-      e.Rotation.Value +=dRotation;
+      e.Rotation.Value += dRotation;
     }
     previousRotation = Rotation;
   }

@@ -138,4 +138,12 @@ public class TouchDevice : IPointerDevice
       pinching = false;
     }
   }
+  public void Reset()
+  {
+    WasPressed = IsPressed;
+    IsPressed = false;
+    IsReleased = true;
+    trackedTLID = -1;
+    pinching = false;
+  }
 }

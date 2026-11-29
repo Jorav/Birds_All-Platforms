@@ -1,11 +1,11 @@
-﻿using Birds.src;
-using Birds.src.api.contracts;
+﻿using Birds.src.api.contracts;
 using Birds.src.player;
-using Birds.src.prediction;
 using Birds.src.session.world;
 using Microsoft.Xna.Framework;
 using System;
 using System.Collections.Generic;
+
+namespace Birds.src.prediction.rewind_and_replay;
 
 public class RewindAndReplayReconciler : ReconcilerBase
 {

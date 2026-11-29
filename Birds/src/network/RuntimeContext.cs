@@ -1,6 +1,14 @@
-﻿namespace Birds.src.network;
+﻿using System;
+
+namespace Birds.src.network;
 
 public static class RuntimeContext
 {
-  public static bool IsServer { get; set; } = false;
+  [ThreadStatic] private static bool _isServer;
+
+  public static bool IsServer
+  {
+    get => _isServer;
+    set => _isServer = value;
+  }
 }

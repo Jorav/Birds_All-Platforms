@@ -1,5 +1,6 @@
 ﻿using Birds.src.api.contracts;
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace Birds.src.api.transport;
@@ -13,5 +14,5 @@ public interface IClientNetworkTransport : INetworkTransport
   Task Connect();
   Task Disconnect();
   void SendPlayerJoin(PlayerJoinRequest joinRequest);
-  void SendInput(InputMessage input);
+  void SendInputs(IReadOnlyList<InputMessage> inputs);
 }

@@ -61,7 +61,7 @@ public static class ControllerFactory
 
       case ID_CONTROLLER.REMOTE_PLAYER:
         AddCorePhysicsModules(c);
-        c.AddModule(new CohesionModule());
+        c.AddModule(new FlockingCohesionModule());
         c.AddModule(new RemotePlayerSteeringModule((NetworkInputState)input));
         AddCollisionAndDraw(c);
         break;
@@ -98,7 +98,6 @@ public static class ControllerFactory
     c.AddModule(new GroupCollisionDetectionModule(new AABBTree(), evaluateInternalCollisions: true));
     c.AddModule(new GroupDrawModule());
   }
-
 
   private static List<IEntity> CreateEntitiesForType(Vector2 position, int numberOfEntities, ID_CONTROLLER id)
   {

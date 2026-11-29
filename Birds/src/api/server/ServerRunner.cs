@@ -10,33 +10,65 @@ namespace Birds.src.api.server;
 
 public class ServerRunner
 {
-  private GameServer _gameServer;
-  private IServerNetworkTransport _networkTransport;
+  private readonly TaskCompletionSource<bool> _startCompletionSource =
+      new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-  public async Task Run(int port, CancellationToken token)
+  public Task<bool> Started => _startCompletionSource.Task;
+
+  public void Run(int port, CancellationToken token)
   {
-    _networkTransport = new LiteNetLibServerTransport(port);
-    _gameServer = new GameServer(_networkTransport);
-    _networkTransport.Start();
+    IServerNetworkTransport networkTransport = null;
 
+    try
+    {
+      networkTransport = new LiteNetLibServerTransport(port);
+      var gameServer = new GameServer(networkTransport);
+      networkTransport.Start();
+      _startCompletionSource.TrySetResult(true);
+
+      RunLoop(networkTransport, gameServer, token);
+    }
+    catch
+    {
+      _startCompletionSource.TrySetResult(false);
+      throw;
+    }
+    finally
+    {
+      networkTransport?.Stop();
+    }
+  }
+
+  private static void RunLoop(IServerNetworkTransport networkTransport, GameServer gameServer, CancellationToken token)
+  {
     var tickInterval = TimeSpan.FromSeconds(Game1.timeStep);
-    var sw = Stopwatch.StartNew();
-    var nextTick = sw.Elapsed;
+    var stopwatch = Stopwatch.StartNew();
+    var previousElapsed = stopwatch.Elapsed;
+    var accumulatedTime = TimeSpan.Zero;
 
     while (!token.IsCancellationRequested)
     {
-      _networkTransport.PollEvents();
-      _gameServer.Update(new GameTime(sw.Elapsed, tickInterval));
-      nextTick += tickInterval;
+      var currentElapsed = stopwatch.Elapsed;
+      accumulatedTime += currentElapsed - previousElapsed;
+      previousElapsed = currentElapsed;
 
-      var remaining = nextTick - sw.Elapsed;
-      if (remaining > TimeSpan.FromMilliseconds(2))
-        await Task.Delay(remaining - TimeSpan.FromMilliseconds(2), token).ConfigureAwait(false);
+      networkTransport.PollEvents();
 
-      while (sw.Elapsed < nextTick) { }
+      int ticksThisIteration = 0;
+
+      while (accumulatedTime >= tickInterval && ticksThisIteration < NetworkSettings.MaxCatchUpTicks)
+      {
+        gameServer.Update(new GameTime(stopwatch.Elapsed, tickInterval));
+        accumulatedTime -= tickInterval;
+        ticksThisIteration++;
+      }
+
+      if (accumulatedTime >= tickInterval)
+      {
+        accumulatedTime = TimeSpan.Zero;
+      }
+
+      Thread.Sleep(1);
     }
-
-    _networkTransport.Stop();
   }
-
 }

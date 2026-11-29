@@ -1,9 +1,7 @@
 ﻿using Microsoft.Xna.Framework;
 using Birds.src.events;
-using System.Collections.Generic;
 using Birds.src.containers.entity;
 using System;
-using System.Linq;
 
 namespace Birds.src.modules.controller;
 
@@ -81,8 +79,7 @@ public class CohesionModule : ModuleBase
           continue;
         if (distance < 0.1f)
         {
-          var random = new Random();
-          float angle = (float)(random.NextDouble() * Math.PI * 2);
+          float angle = (float)(Random.Shared.NextDouble() * Math.PI * 2);
           direction = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
         }
         if (distance < (entity1.Radius.Value + entity2.Radius.Value) / 2)
@@ -112,16 +109,15 @@ public class CohesionModule : ModuleBase
         Vector2 repulsionDirection = entity1.Position.Value - entity2.Position.Value;
         if (distance < 0.1f)
         {
-          var random = new Random();
-          float angle = (float)(random.NextDouble() * Math.PI * 2);
+          float angle = (float)(Random.Shared.NextDouble() * Math.PI * 2);
           repulsionDirection = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
         }
 
-        if (distance < (entity1.Radius.Value + entity2.Radius.Value)/2)
+        if (distance < (entity1.Radius.Value + entity2.Radius.Value) / 2)
         {
-          distance = (entity1.Radius.Value + entity2.Radius.Value)/2;
+          distance = (entity1.Radius.Value + entity2.Radius.Value) / 2;
         }
-        float repulsionForce = 16*16f * entity1.Mass.Value * entity2.Mass.Value / distance / distance;
+        float repulsionForce = 16 * 16f * entity1.Mass.Value * entity2.Mass.Value / distance / distance;
 
         entity1.Accelerate(repulsionDirection, repulsionForce / entity1.Mass.Value);
         entity2.Accelerate(-repulsionDirection, repulsionForce / entity2.Mass.Value);

@@ -1,23 +1,24 @@
+using Birds.src.api;
 using Birds.src.api.server;
 using Birds.src.network;
 using System;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Birds.Server;
 
 public class Program
 {
-  public static async Task Main(string[] args)
+  public static void Main(string[] args)
   {
     RuntimeContext.IsServer = true;
-    using var cts = new CancellationTokenSource();
-    Console.CancelKeyPress += (_, e) =>
+
+    using var cancellationTokenSource = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, eventArgs) =>
     {
-      e.Cancel = true;
-      cts.Cancel();
+      eventArgs.Cancel = true;
+      cancellationTokenSource.Cancel();
     };
 
-    await new ServerRunner().Run(port: 9050, cts.Token);
+    new ServerRunner().Run(NetworkSettings.DefaultPort, cancellationTokenSource.Token);
   }
 }

@@ -12,6 +12,13 @@ namespace Birds.src.events;
 public abstract class ModuleContainer : IModuleContainer
 {
   public string Id { get; set; } = Guid.NewGuid().ToString();
+
+  /// <summary>
+  /// True for containers whose state is owned by the server and driven by interpolation.
+  /// Simulation-only modules (see ReplicaPolicy) are skipped for these.
+  /// </summary>
+  public bool IsReplica { get; set; }
+
   private SyncedProperty<Vector2> _position;
   private SyncedProperty<float> _rotation;
   private SyncedProperty<float> _mass;
@@ -150,19 +157,21 @@ public abstract class ModuleContainer : IModuleContainer
       entity.Update(gameTime);
     }
 
-    if (Game1.LOG_MODULE_PERFORMANCE)
+    bool profile = Game1.LOG_MODULE_PERFORMANCE;
+
+    foreach (var module in modules.Values)
     {
-      foreach (var module in modules.Values)
+      if (IsReplica && ReplicaPolicy.IsSimulationOnly(module))
+        continue;
+
+      if (profile)
       {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         module.UpdateModule(gameTime);
         sw.Stop();
         ModuleProfiler.Record(module.GetType(), sw.ElapsedTicks);
       }
-    }
-    else
-    {
-      foreach (var module in modules.Values)
+      else
       {
         module.UpdateModule(gameTime);
       }
@@ -215,6 +224,7 @@ public abstract class ModuleContainer : IModuleContainer
     Collisions.Clear();
 
     ResetProperties();
+    IsReplica = false;
 
     _entities.CollectionChanged += OnEntitiesCollectionChanged;
   }

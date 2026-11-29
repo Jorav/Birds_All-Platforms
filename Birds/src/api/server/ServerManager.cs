@@ -7,48 +7,65 @@ namespace Birds.src.api.server;
 
 public class ServerManager
 {
-  private readonly ServerRunner _runner = new();
-  private Task _serverTask;
+  private const int Port = 9050;
+
+  private ServerRunner _runner;
+  private Thread _thread;
   private CancellationTokenSource _cts;
 
   public bool IsRunning { get; private set; }
-  public string GetLocalServerAddress() => "localhost";
-  public int GetLocalServerPort() => 9050;
+  public string GetLocalServerAddress() => "127.0.0.1";
+  public int GetLocalServerPort() => Port;
 
   public async Task<bool> StartLocalServer()
   {
     if (IsRunning) return true;
 
-    try
+    _cts = new CancellationTokenSource();
+    _runner = new ServerRunner();
+    var runner = _runner;
+    var token = _cts.Token;
+
+    _thread = new Thread(() =>
     {
-      _cts = new CancellationTokenSource();
-      _serverTask = Task.Run(() => _runner.Run(9050, _cts.Token));
-
-      await Task.Delay(300);
-
-      if (_serverTask.IsFaulted)
-      {
-        Debug.WriteLine($"Server faulted: {_serverTask.Exception?.InnerException?.Message}");
-        return false;
-      }
-
-      IsRunning = true;
-      return true;
-    }
-    catch (Exception ex)
+      try { runner.Run(Port, token); }
+      catch (Exception ex) { Debug.WriteLine($"Server thread failed: {ex.Message}"); }
+    })
     {
-      Debug.WriteLine($"Failed to start server: {ex.Message}");
+      IsBackground = true,
+      Name = "Birds.GameServer",
+      Priority = ThreadPriority.AboveNormal
+    };
+    _thread.Start();
+
+    var finished = await Task.WhenAny(runner.Started, Task.Delay(5000));
+    bool ok = finished == runner.Started && runner.Started.Result;
+
+    if (!ok)
+    {
+      Debug.WriteLine("Local server failed to start");
+      Teardown();
       return false;
     }
+
+    IsRunning = true;
+    return true;
   }
 
   public void StopLocalServer()
   {
     if (!IsRunning) return;
+    Teardown();
+    IsRunning = false;
+  }
+
+  private void Teardown()
+  {
     _cts?.Cancel();
+    _thread?.Join(2000);
     _cts?.Dispose();
     _cts = null;
-    _serverTask = null;
-    IsRunning = false;
+    _thread = null;
+    _runner = null;
   }
 }

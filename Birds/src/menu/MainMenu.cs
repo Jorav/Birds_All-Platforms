@@ -1,7 +1,6 @@
 ﻿using Birds.src.api.client;
 using Birds.src.factories;
 using Birds.src.menu.controls;
-using Birds.src.network;
 using Birds.src.player;
 using Birds.src.session;
 using Birds.src.utility;
@@ -41,9 +40,9 @@ public class MainMenu : MenuState
       SpriteFactory.GetSprite(ID_SPRITE.BUTTON, new Vector2(Game1.ScreenWidth / 2 - 100, Game1.ScreenHeight / 2 - 75)),
       input,
       Game1.font)
-      {
-        Text = "Editor",
-      };
+    {
+      Text = "Editor",
+    };
     editorButton.Click += Editor_Click;
 
     Button joinGameButton = new Button(
@@ -94,40 +93,14 @@ public class MainMenu : MenuState
     //game.ChangeState(new WorldEditor(game, graphicsDevice, content, input));
   }
 
-  private async void HostGame_Click(object sender, EventArgs e)
+  private void HostGame_Click(object sender, EventArgs e)
   {
-    try
-    {
-      bool serverStarted = await game.ServerManager.StartLocalServer();
-      if (!serverStarted) return;
-
-      var networkTransport = new LiteNetLibClientTransport(
-          game.ServerManager.GetLocalServerAddress(),
-          game.ServerManager.GetLocalServerPort()
-      );
-
-      var multiplayerSession = new MultiplayerSession(
-          ClientSession.Current,
-          input,
-          game,
-          graphicsDevice,
-          networkTransport,
-          new DirectApplyReconciler()
-      );
-
-      await multiplayerSession.Initialize();
-      game.ChangeState(multiplayerSession);
-    }
-    catch (Exception ex)
-    {
-      System.Diagnostics.Debug.WriteLine($"Failed to host game: {ex.Message}");
-    }
+    game.ChangeState(new HostGameMenu(game, graphicsDevice, content, input));
   }
 
   private void JoinGame_Click(object sender, EventArgs e)
   {
-    // TODO: Show input dialog for server address, then create MultiplayerSession
-    throw new NotImplementedException("Join game not yet implemented");
+    game.ChangeState(new JoinGameMenu(game, graphicsDevice, content, input));
   }
 
   private void Quit_Click(object sender, EventArgs e)

@@ -11,6 +11,7 @@ public class Input(
   private bool pauseDown;
   private bool buildDown;
   private bool enterDown;
+  private bool isSuspended;
 
   public Camera Camera { get; set; }
 
@@ -26,9 +27,25 @@ public class Input(
 
   public void Update(GameTime gameTime)
   {
+    isSuspended = false;
     pointer.Update(gameTime);
   }
-  public void HandleZoom() => pointer.HandleZoom(Camera);
+
+  public void Suspend()
+  {
+    isSuspended = true;
+    pointer.Reset();
+  }
+
+  public void HandleZoom()
+  {
+    if (isSuspended)
+    {
+      return;
+    }
+
+    pointer.HandleZoom(Camera);
+  }
 
   public bool PauseClicked => CheckOnce(ref pauseDown, config.Pause);
   public bool BuildClicked => CheckOnce(ref buildDown, config.Build);
@@ -40,6 +57,11 @@ public class Input(
 
   private bool CheckOnce(ref bool wasDown, Keys key)
   {
+    if (isSuspended)
+    {
+      return false;
+    }
+
     bool isDown = Keyboard.GetState().IsKeyDown(key);
     bool clicked = !wasDown && isDown;
     wasDown = isDown;

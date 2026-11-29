@@ -9,6 +9,9 @@ namespace Birds.src.prediction;
 public abstract class ReconcilerBase : IReconciler
 {
   public abstract void OnTick(World world, long tick);
+
+  public virtual void OnPostUpdate(World world, Player localPlayer, long sequenceNumber) { }
+
   public abstract void OnServerState(
       GameStateMessage state,
       World world,

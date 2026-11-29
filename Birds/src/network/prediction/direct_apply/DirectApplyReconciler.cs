@@ -1,7 +1,8 @@
 ﻿using Birds.src.api.contracts;
 using Birds.src.player;
-using Birds.src.prediction;
 using Birds.src.session.world;
+
+namespace Birds.src.prediction.direct_apply;
 
 public class DirectApplyReconciler : ReconcilerBase
 {

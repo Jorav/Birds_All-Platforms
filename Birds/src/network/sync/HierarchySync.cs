@@ -1,5 +1,4 @@
 ﻿using Birds.src.containers.composite;
-using Birds.src.containers.controller;
 using Birds.src.containers.entity;
 using Birds.src.events;
 using Birds.src.session.world;
@@ -10,46 +9,14 @@ namespace Birds.src.network.sync;
 
 public static class HierarchySync
 {
+  public static List<IModuleContainer> GetAllContainers(World world)
+  {
+    return EnumerateContainers(world).ToList();
+  }
+
   public static List<IModuleContainer> GetDirtyContainers(World world)
   {
-    var containers = new List<IModuleContainer>();
-
-    foreach (var controller in world.Controllers)
-    {
-      if (IsDirty(controller))
-        containers.Add(controller);
-
-      AddDirtyEntitiesFromController(controller, containers);
-    }
-
-    return containers;
-  }
-
-  private static void AddDirtyEntitiesFromController(Controller controller, List<IModuleContainer> containers)
-  {
-    foreach (var entity in controller.Entities)
-    {
-      if (entity is CompositeController composite)
-      {
-        if (IsDirty(composite))
-          containers.Add(composite);
-
-        foreach (var worldEntity in composite.Entities.OfType<WorldEntity>())
-        {
-          if (IsDirty(worldEntity))
-            containers.Add(worldEntity);
-        }
-      }
-      else if (entity is WorldEntity worldEntity && IsDirty(worldEntity))
-      {
-        containers.Add(worldEntity);
-      }
-    }
-  }
-
-  private static bool IsDirty(IModuleContainer container)
-  {
-    return container.Position.IsDirty || container.Velocity.IsDirty || container.Rotation.IsDirty;
+    return EnumerateContainers(world).Where(IsDirty).ToList();
   }
 
   public static void ClearDirtyFlags(List<IModuleContainer> containers)
@@ -60,5 +27,35 @@ public static class HierarchySync
       container.Velocity.ClearDirty();
       container.Rotation.ClearDirty();
     }
+  }
+
+  private static IEnumerable<IModuleContainer> EnumerateContainers(World world)
+  {
+    foreach (var controller in world.Controllers)
+    {
+      yield return controller;
+
+      foreach (var entity in controller.Entities)
+      {
+        if (entity is CompositeController composite)
+        {
+          yield return composite;
+
+          foreach (var childEntity in composite.Entities.OfType<WorldEntity>())
+          {
+            yield return childEntity;
+          }
+        }
+        else if (entity is WorldEntity worldEntity)
+        {
+          yield return worldEntity;
+        }
+      }
+    }
+  }
+
+  private static bool IsDirty(IModuleContainer container)
+  {
+    return container.Position.IsDirty || container.Velocity.IsDirty || container.Rotation.IsDirty;
   }
 }

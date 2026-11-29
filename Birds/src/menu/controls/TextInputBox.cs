@@ -1,26 +1,34 @@
-﻿using Microsoft.Xna.Framework;
+﻿using Birds.src.player;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using System.Linq;
+using System;
 
 namespace Birds.src.menu.controls;
 
 public class TextInputBox : IComponent
 {
-  public string Text { get; private set; } = "";
-  public Rectangle Rectangle { get; set; }
-  public bool IsActive { get; set; }
-  private SpriteFont font;
-  private Texture2D background;
+  private const double CursorBlinkIntervalSeconds = 0.5;
+
+  private readonly SpriteFont font;
+  private readonly Texture2D background;
+  private readonly Input input;
   private bool _showCursor;
   private double _cursorTimer;
-
   private KeyboardState _prevKeyState;
 
-  public TextInputBox(Rectangle bounds, SpriteFont font, GraphicsDevice graphicsDevice)
+  public string Text { get; set; } = "";
+  public string Prompt { get; set; } = "";
+  public int MaxLength { get; set; } = int.MaxValue;
+  public Func<char, bool> AcceptsCharacter { get; set; }
+  public Rectangle Rectangle { get; set; }
+  public bool IsActive { get; set; }
+
+  public TextInputBox(Rectangle bounds, SpriteFont font, GraphicsDevice graphicsDevice, Input input = null)
   {
     Rectangle = bounds;
     this.font = font;
+    this.input = input;
     background = new Texture2D(graphicsDevice, 1, 1);
     background.SetData(new[] { Color.White });
     IsActive = true;
@@ -28,53 +36,120 @@ public class TextInputBox : IComponent
 
   public void Update(GameTime gameTime)
   {
-    if (!IsActive) return;
-
-    _cursorTimer += gameTime.ElapsedGameTime.TotalSeconds;
-    if (_cursorTimer >= 0.5)
-    {
-      _showCursor = !_showCursor;
-      _cursorTimer = 0;
-    }
+    UpdateFocus();
 
     KeyboardState currentKeyState = Keyboard.GetState();
-    Keys[] pressedKeys = currentKeyState.GetPressedKeys();
 
-    foreach (Keys key in pressedKeys)
+    if (IsActive)
     {
-      if (_prevKeyState.IsKeyUp(key))
+      UpdateCursor(gameTime);
+
+      foreach (Keys key in currentKeyState.GetPressedKeys())
       {
-        HandleKeyPress(key);
+        if (_prevKeyState.IsKeyUp(key))
+        {
+          HandleKeyPress(key);
+        }
       }
     }
 
     _prevKeyState = currentKeyState;
   }
 
-  private void HandleKeyPress(Keys key)
-  {
-    if (key == Keys.Back && Text.Length > 0)
-    {
-      Text = Text.Substring(0, Text.Length - 1);
-    }
-    else if (key == Keys.Space)
-    {
-      Text += " ";
-    }
-    else
-    {
-      string keyString = key.ToString();
-      if (keyString.Length == 1)
-      {
-        Text += keyString;
-      }
-    }
-  }
-
   public void Draw(SpriteBatch spriteBatch)
   {
     spriteBatch.Draw(background, Rectangle, IsActive ? Color.White : Color.Gray);
-    string display = Text + (IsActive && _showCursor ? "|" : "");
+    string display = Prompt + Text + (IsActive && _showCursor ? "|" : "");
     spriteBatch.DrawString(font, display, new Vector2(Rectangle.X + 5, Rectangle.Y + 5), Color.Black);
+  }
+
+  private void UpdateFocus()
+  {
+    if (input == null || !input.WasJustPressed)
+    {
+      return;
+    }
+
+    IsActive = Rectangle.Contains(input.ScreenPosition.ToPoint());
+  }
+
+  private void UpdateCursor(GameTime gameTime)
+  {
+    _cursorTimer += gameTime.ElapsedGameTime.TotalSeconds;
+
+    if (_cursorTimer >= CursorBlinkIntervalSeconds)
+    {
+      _showCursor = !_showCursor;
+      _cursorTimer = 0;
+    }
+  }
+
+  private void HandleKeyPress(Keys key)
+  {
+    if (key == Keys.Back)
+    {
+      if (Text.Length > 0)
+      {
+        Text = Text.Substring(0, Text.Length - 1);
+      }
+
+      return;
+    }
+
+    if (!TryGetCharacter(key, out char character))
+    {
+      return;
+    }
+
+    if (Text.Length >= MaxLength)
+    {
+      return;
+    }
+
+    if (AcceptsCharacter != null && !AcceptsCharacter(character))
+    {
+      return;
+    }
+
+    Text += character;
+  }
+
+  private static bool TryGetCharacter(Keys key, out char character)
+  {
+    if (key >= Keys.A && key <= Keys.Z)
+    {
+      character = (char)('A' + (key - Keys.A));
+      return true;
+    }
+
+    if (key >= Keys.D0 && key <= Keys.D9)
+    {
+      character = (char)('0' + (key - Keys.D0));
+      return true;
+    }
+
+    if (key >= Keys.NumPad0 && key <= Keys.NumPad9)
+    {
+      character = (char)('0' + (key - Keys.NumPad0));
+      return true;
+    }
+
+    switch (key)
+    {
+      case Keys.Space:
+        character = ' ';
+        return true;
+      case Keys.OemPeriod:
+      case Keys.Decimal:
+        character = '.';
+        return true;
+      case Keys.OemMinus:
+      case Keys.Subtract:
+        character = '-';
+        return true;
+      default:
+        character = '\0';
+        return false;
+    }
   }
 }

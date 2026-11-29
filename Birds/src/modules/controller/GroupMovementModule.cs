@@ -3,6 +3,7 @@ using Birds.src.events;
 using Birds.src.containers.entity;
 
 namespace Birds.src.modules.controller;
+
 public class GroupMovementModule : ModuleBase, IMovementModule
 {
   protected override void Update(GameTime gameTime)

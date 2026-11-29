@@ -1,5 +1,4 @@
 ﻿using Birds.src.utility;
-using Microsoft.Xna.Framework;
 
 namespace Birds.src.containers.composite.blueprints.parts;
 

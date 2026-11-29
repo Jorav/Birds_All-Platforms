@@ -1,5 +1,4 @@
 ﻿using Birds.src.containers.entity;
-using Birds.src.modules.entity;
 using Microsoft.Xna.Framework;
 using System;
 

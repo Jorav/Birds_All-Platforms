@@ -1,9 +1,7 @@
 ﻿using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Birds.src.utility;
 using Birds.src.containers.entity;
-using Birds.src.player;
 
 namespace Birds.src.containers.controller;
 

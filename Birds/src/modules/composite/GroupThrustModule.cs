@@ -3,6 +3,7 @@ using Birds.src.events;
 using Microsoft.Xna.Framework;
 
 namespace Birds.src.modules.composite;
+
 public class GroupThrustModule : ModuleBase
 {
   public float Thrust { get; set; }

@@ -1,14 +1,11 @@
-﻿using Birds.src.containers.composite;
-using Birds.src.containers.entity;
+﻿using Birds.src.containers.entity;
 using Birds.src.events;
 using Birds.src.factories;
 using Birds.src.modules.entity;
 using Birds.src.utility;
-using Birds.src.visual;
 using Microsoft.Xna.Framework;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
 
 namespace Birds.src.modules.composite;
 

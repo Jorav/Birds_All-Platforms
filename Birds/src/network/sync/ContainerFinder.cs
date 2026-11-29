@@ -1,5 +1,4 @@
-﻿using Birds.src.containers.controller;
-using Birds.src.events;
+﻿using Birds.src.events;
 using Birds.src.player;
 using Birds.src.session.world;
 using System.Linq;

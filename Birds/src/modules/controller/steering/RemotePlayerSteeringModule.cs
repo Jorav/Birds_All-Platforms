@@ -1,5 +1,4 @@
-﻿using Birds.src.modules.controller.steering;
-using Birds.src.player;
+﻿using Birds.src.player;
 using Microsoft.Xna.Framework;
 
 namespace Birds.src.modules.controller.steering;

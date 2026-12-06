@@ -101,7 +101,7 @@ public class AABBNode
       children[0].AddInternalCollissionsToEntities();
     if (children[1] != null)
       children[1].AddInternalCollissionsToEntities();
-    if(children[0] == null && children[1] == null && Entity != null)
+    if (children[0] == null && children[1] == null && Entity != null)
       Entity.AddInternalCollisions();
   }
 
@@ -183,14 +183,12 @@ public class AABBNode
 
   public void Dispose()
   {
-    AABB.Dispose();
-    entity = null;
-    foreach (AABBNode child in children)
+    if (AABB != null)
     {
-      if (child != null)
-      {
-        child.Dispose();
-      }
+      AABB.Dispose();
+      AABB = null;
     }
+
+    entity = null;
   }
 }
